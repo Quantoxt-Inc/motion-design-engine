@@ -6,6 +6,7 @@ Copy this folder → `brands/<name>/`. Work only inside the copy.
 brands/<name>/
   index.html      # the film: window.seek(t) + window.ready (start from _template's)
   film.json       # manifest: dims, fps, dur, sub, bpm, beats file, formats
+  content.json    # every word and brand colour, plus safe timings: the human edits these in the studio
   assets/         # real product UI, logos, fonts — gathered before any code
   docs/
     style_guide.md  # REQUIRED: extract from reference before shotlist (see template)

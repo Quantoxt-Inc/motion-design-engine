@@ -1,0 +1,12 @@
+{
+  "text": {
+    "hook": "Hello.",
+    "hookSub": "one idea per panel",
+    "turn": "A carousel reads like a comic: each panel moves the story one step."
+  },
+  "color": {
+    "bg": "#141413",
+    "ink": "#F0EEE6",
+    "accent": "#D97757"
+  }
+}

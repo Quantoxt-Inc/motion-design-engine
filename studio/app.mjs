@@ -70,6 +70,32 @@ function shell({ railTitle = '', bar = false, wide = false } = {}) {
 }
 const fatal = (msg) => { $('#page').innerHTML = `<p class="fatal">${msg}</p>`; };
 
+// The film's progress as a timeline, shared with image jobs: one segment per gate, a playhead on the current one. Each jumps to its gate.
+function gateTrack(gates) {
+  return el('ol', { class: 'track', 'aria-label': 'Gates' }, gates.map((g) => el('li', { 'data-state': g.state, 'data-ask': String(!!APPROVAL_LABEL[g.approval]) },
+    railLink(`g-${g.id}`, g.name.replace(/ \(.*\)$/, '')))));
+}
+const miniTrack = (done, total) => el('span', { class: 'mini', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => el('i', { class: i < done ? 'on' : '' })));
+// A gate's state as a mark: a tick, a ring (the one up next), an empty dot.
+const svgMark = (d) => `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const gateMark = (g) => el('span', { class: 'n', html: g.state === 'done' ? svgMark('<path d="m2.5 7.5 3 3 6-7"/>') : g.state === 'current' ? svgMark('<circle cx="7" cy="7" r="5"/><circle cx="7" cy="7" r="1.6" fill="currentColor" stroke="none"/>') : svgMark('<circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"/>') });
+// Pictures fade in when they arrive, into space already reserved. Nothing jumps.
+const faded = (node) => {
+  node.classList.add('fade');
+  const show = () => node.classList.add('in');
+  node.addEventListener(node.tagName === 'VIDEO' ? 'loadeddata' : 'load', show, { once: true });
+  if (node.complete) show();
+  return node;
+};
+// A cover video plays while the pointer is on it, and goes back to its frame when it leaves.
+function hoverPlay(host) {
+  const v = host.querySelector('video');
+  if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches) return host;
+  host.addEventListener('pointerenter', () => { v.muted = true; v.loop = true; v.play().catch(() => {}); });
+  host.addEventListener('pointerleave', () => { v.pause(); v.currentTime = 1; });
+  return host;
+}
+
 // Highlight the rail frame for whatever is on screen (sections in the editor, gates in a film).
 function watchActive(targets) {
   const visible = new Map();
@@ -115,46 +141,64 @@ const loadDraft = () => {
 const dropDraft = () => { try { localStorage.removeItem(kind.draft); } catch {} };
 
 // ═══ View: briefs list ═══════════════════════════════════════════
+let onDash = null;    // the open Home page, refreshed by the same poll as the navbar badge
 async function viewList() {
   shell();
   document.title = 'Home · Motion studio';
   const page = $('#page');
-  const dash = el('div', { class: 'dash' });
-  page.append(dash);
-  const { res: dr, body: d } = await api('/api/dashboard');
-  if (dr.ok) renderDash(dash, d);
-  page.append(el('div', { class: 'list-head briefs-head' }, [
-    el('h1', {}, 'Briefs'),
-    el('a', { class: 'button primary', href: '#/brief/new' }, 'New brief'),
-  ]));
-  const { res, body: briefs } = await api('/api/briefs');
+  const [{ res: dr, body: d }, { res, body: briefs }] = await Promise.all([api('/api/dashboard'), api('/api/briefs')]);
   if (!res.ok) return fatal('Couldn’t read <code>_raw/</code>. Is <code>node studio.mjs</code> running?');
+  const head = el('div', { class: 'page-head' }), dash = el('div', { style: 'display:grid;gap:28px' }), side = el('aside');
+  const main = el('div', { style: 'min-width:0;display:grid;gap:32px' }, dash);
+  page.append(head, el('div', { class: 'home' }, [main, side]));
+
+  const paint = (data) => {
+    const n = data.needs.length;
+    head.textContent = '';
+    head.append(el('div', {}, [el('h1', {}, 'Home'),
+      el('p', { class: 'lede' }, n ? `${n} thing${n === 1 ? ' needs' : 's need'} you.` : data.running.length ? 'Nothing needs you. Agents are working.' : 'Nothing needs you.')]),
+    el('div', { class: 'head-acts' }, [
+      'Notification' in window && Notification.permission === 'default'
+        ? el('button', { type: 'button', class: 'quiet', onclick: async (e) => { const b = e.currentTarget; await Notification.requestPermission(); b.remove(); } }, 'Alert me when a film needs me') : null,
+      el('a', { class: 'button primary', href: '#/brief/new' }, 'New brief'),
+    ]));
+    renderDash(dash, data);
+    side.textContent = '';
+    if (data.finished.length) side.append(el('h2', { class: 'dash-h' }, ['Recently finished', el('a', { href: '#/library' }, 'Library')]),
+      el('ul', { class: 'recent' }, data.finished.map((f) => el('li', {}, hoverPlay(el('a', { href: `#/library/${encodeURIComponent(f.slug)}` }, [
+        el('span', { class: 'thumb' }, cover(f.cover)),
+        el('span', {}, [f.title, el('small', {}, `${f.count} film${f.count === 1 ? '' : 's'}${f.versions > 1 ? `, ${f.versions} versions` : ''}`)]),
+      ]))))));
+  };
+  let key = JSON.stringify(dr.ok ? d : {});
+  if (dr.ok) paint(d);
+  onDash = (data) => { const k = JSON.stringify(data); if (k !== key) { key = k; paint(data); } };
+  cleanup.push(() => { onDash = null; });
+
   if (!briefs.length) {
-    page.append(el('div', { class: 'empty', html: 'No briefs yet. Start one and it’s saved to <code>_raw/</code>, ready to hand to the agent.' }));
+    main.append(el('div', { class: 'empty', html: 'No briefs yet. Write one and it’s saved to <code>_raw/</code>, ready to hand to an agent.' }));
     return;
   }
-  const rows = el('ul', { class: 'rows' });
-  for (const b of briefs) {
+  const row = (b) => {
     const name = b.title ? escHtml(b.title) : `<span class="untitled">${escHtml(b.slug)}</span>`;
-    const film = b.film
-      ? `<span class="progress" aria-hidden="true">${Array.from({ length: b.film.total }, (_, i) => `<i class="${i < b.film.done ? 'on' : ''}"></i>`).join('')}</span>`
-        + `${b.film.version > 1 ? `v${b.film.version}: ` : 'Film: '}${b.film.done} of ${b.film.total} gates${b.film.current ? `, next: ${escHtml(b.film.current)}` : ', delivered'}`
-      : 'No film yet';
-    rows.append(el('li', { class: 'row' }, [
+    const to = b.film ? `#/film/${encodeURIComponent(b.film.slug)}` : `#/brief/${encodeURIComponent(b.slug)}`;
+    const status = !b.film ? 'No film yet' : b.film.current ? `Next: ${b.film.current}` : 'Delivered';
+    return el('li', { class: 'row' }, [
       el('div', {}, [
-        el('div', { class: 'name', html: name }),
-        el('div', { class: 'meta', html: `<code>_raw/${escHtml(b.slug)}.md</code> · saved ${ago(b.modified)} · ${film}` }),
+        el('div', { class: 'name' }, el('a', { href: to, html: name + (b.film?.version > 1 ? ` <span class="untitled">v${b.film.version}</span>` : '') })),
+        el('div', { class: 'meta' }, `${status} · saved ${ago(b.modified)}`),
       ]),
+      b.film ? el('div', { class: 'prog', title: `${b.film.done} of ${b.film.total} gates` }, [miniTrack(b.film.done, b.film.total), `${b.film.done}/${b.film.total}`]) : el('div'),
       el('div', { class: 'acts' }, [
-        el('a', { class: 'button', href: `#/brief/${encodeURIComponent(b.slug)}` }, 'Edit brief'),
-        b.film
-          ? [el('a', { class: 'button', href: `#/film/${encodeURIComponent(b.film.slug)}` }, 'Gates'),
-            el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(b.film.slug)}` }, 'Agent')]
+        el('a', { class: 'button quiet', href: `#/brief/${encodeURIComponent(b.slug)}` }, 'Edit brief'),
+        b.film ? el('a', { class: 'button', href: `#/run/${encodeURIComponent(b.film.slug)}` }, 'Agent')
           : el('button', { type: 'button', class: 'primary', onclick: (e) => startFilm(b.slug, e.currentTarget) }, 'Start film'),
       ]),
-    ]));
-  }
-  page.append(rows);
+    ]);
+  };
+  const active = briefs.filter((b) => !b.film || b.film.current), done = briefs.filter((b) => b.film && !b.film.current);
+  if (active.length) main.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'In production'), el('ul', { class: 'rows' }, active.map(row))]));
+  if (done.length) main.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'Delivered'), el('ul', { class: 'rows' }, done.map(row))]));
 }
 
 async function startFilm(slug, btn) {
@@ -252,7 +296,8 @@ async function viewBrief(slug, k = KINDS.film) {
   savedSnapshot = slug ? serialize(model, state) : '';
   document.title = `${slug ? 'Edit' : 'New'} brief · Motion studio`;
 
-  const page = $('#page');
+  $('#page').append(el('div', { class: 'brief-form', id: 'brief-form' }));
+  const page = $('#brief-form');
   const t = model.head.title;
   page.append(el('header', { class: 'head' }, [
     el('h1', {}, [el('span', { class: 'lead' }, kind.lead), t ? blankInput(t.line, 0, `${kind.noun} name`, 'blank', `${kind.noun[0].toUpperCase()}${kind.noun.slice(1)} name`) : null]),
@@ -367,14 +412,30 @@ addEventListener('beforeunload', (e) => { if (editing && dirty()) e.preventDefau
 const STATE_LABEL = { done: 'Done', current: 'Up next', todo: 'Not started' };
 const APPROVAL_LABEL = { waiting: 'Needs your OK', stale: 'Changed, needs your OK' };
 async function viewFilm(slug) {
-  shell({ railTitle: 'Gates' });
+  shell();
   document.title = `${slug} film · Motion studio`;
   const page = $('#page');
   const head = el('header', { class: 'film-head' });
   const list = el('ol', { class: 'gates' });
   const handoff = el('div', { class: 'handoff' });
   const drift = el('div', { class: 'drift', role: 'status', hidden: true });
-  page.append(head, drift, handoff, list);
+  const trackBox = el('div');
+  const side = el('div', { class: 'work-side' });
+  page.append(head, drift, trackBox, el('div', { class: 'work' }, [el('div', { class: 'work-main' }, [handoff, list]), side]));
+  // Loaded late, like refs-panel: a studio started before this existed still shows the rest of the page.
+  const edits = await import('./edit-panels.mjs').catch(() => null);
+  const base = `/api/films/${encodeURIComponent(slug)}`;
+  const toTerminal = () => { location.hash = `#/run/${encodeURIComponent(slug)}`; };
+  const notes = edits?.notesPanel({ el, api, post, ago }, { base, kind: 'film', media, onSent: toTerminal, onRevise: (btn) => makeRevisionVersion(slug, btn) });
+  if (notes) {
+    side.append(notes.box, edits.contentPanel({ el, api }, { base, recheckLabel: 'Run the checks and render', onRecheck: async () => {
+      const { res, body } = await post(`${base}/terminal`, { recheck: true, cols: 100, rows: 30 });
+      if (!res.ok) return body.error || `Couldn’t start it (${res.status}).`;
+      toTerminal();
+    } }).box);
+    sessionStorage.removeItem('studio.openNotes');
+    notes.box.open = true;
+  }
   async function syncBrief(e) {
     if (!confirm('Replace the film’s copy of the brief with your edited version? Tell the agent to re-read docs/brief.md afterwards.')) return;
     e.currentTarget.disabled = true;
@@ -405,8 +466,9 @@ async function viewFilm(slug) {
         : [
           el('button', { type: 'button', class: 'primary', onclick: approve }, 'Approve this shotlist'),
           el('button', { type: 'button', class: 'quiet', onclick: closePanel }, 'Close'),
-          el('span', { class: 'hint' }, 'Want changes? Tell the agent in chat. It updates the file, and you approve the new version here.'),
+          el('span', { class: 'hint' }, 'The approval covers this exact version.'),
         ]),
+      body.current || !edits ? null : edits.askChanges({ el, post }, { base, what: 'shotlist', onSent: toTerminal }),
     ]);
     await refresh(true);
     panel.querySelector('.shot-text')?.focus({ preventScroll: true });
@@ -440,7 +502,8 @@ async function viewFilm(slug) {
   }
   function primaryControls(g) {
     if (!g.approval || g.approval === 'missing') return null;
-    const video = preview(`${media(slug, g.file)}?v=${encodeURIComponent(g.stamp)}`);
+    const build = () => preview(`${media(slug, g.file)}?v=${encodeURIComponent(g.stamp)}`);
+    const video = g.approval === 'approved' ? more('primary', 'Watch the primary render', build) : build();
     const acts = g.approval === 'approved'
       ? el('div', { class: 'gacts' }, [el('button', { type: 'button', class: 'quiet', onclick: revokePrimary }, 'Withdraw approval')])
       : el('div', { class: 'gacts' }, [el('button', { type: 'button', class: 'primary', onclick: (e) => approvePrimary(g, e) }, 'Approve, render the other formats'),
@@ -454,6 +517,15 @@ async function viewFilm(slug) {
     return el('div', { class: 'gacts' }, [open, panel ? null : el('span', { class: 'hint' }, 'Read it, then approve it at the bottom.')]);
   }
 
+  // Secondary media on a gate, built when first opened. Stays open when the list is rebuilt.
+  const opened = new Set();
+  const more = (id, label, build) => {
+    const d = el('details', { class: 'gate-more', ontoggle: () => {
+      if (d.open) { opened.add(id); if (d.children.length === 1) d.append(build()); } else opened.delete(id);
+    } }, el('summary', {}, label));
+    if (opened.has(id)) { d.open = true; d.append(build()); }
+    return d;
+  };
   // Rebuild only when the folder changed (or on a user action), so an open panel keeps its scroll position.
   let lastKey = '';
   async function refresh(force = false) {
@@ -462,9 +534,11 @@ async function viewFilm(slug) {
     const key = JSON.stringify([f.drift, f.version, f.gates.map((g) => [g.state, g.approval, g.evidence, g.updated])]) + (panel ? "" : Math.floor(Date.now() / 60000));
     if (!force && key === lastKey) return true;
     lastKey = key;
+    notes?.refresh();
     const vi = f.version;
     const others = vi.versions.length > 1 ? ' · versions: ' + vi.versions.map((v) => v.slug === slug ? `<b>v${v.version}</b>` : `<a href="#/film/${encodeURIComponent(v.slug)}">v${v.version}</a>`).join(' ') : '';
-    head.innerHTML = `<h1>${escHtml(slug)}</h1><p>${others ? `Version ${vi.version} of <b>${escHtml(vi.base)}</b>${others}<br>` : ''}<code>${escHtml(f.path)}</code> · ${f.done} of ${f.gates.length} gates done · checks the folder every few seconds${f.gates.at(-1).done ? ` · <a href="#/library/${encodeURIComponent(slug)}">Watch in the library</a>` : ''}</p>`;
+    head.innerHTML = `<h1>${escHtml(slug)}</h1><p>${others ? `Version ${vi.version} of ${escHtml(vi.base)}${others} · ` : ''}${f.done} of ${f.gates.length} gates · <code>${escHtml(f.path)}</code> · <a href="#/brief/${encodeURIComponent(vi.base)}">Brief</a>${f.gates.at(-1).done ? ` · <a href="#/library/${encodeURIComponent(vi.base)}">Library</a>` : ''}</p>`;
+    trackBox.textContent = ''; trackBox.append(gateTrack(f.gates));
     drift.textContent = '';
     const showDrift = f.drift === 'changed' && vi.latest;
     if (showDrift && vi.delivered) drift.append(
@@ -484,27 +558,18 @@ async function viewFilm(slug) {
     drift.hidden = !showDrift;
     list.textContent = '';
     f.gates.forEach((g, i) => list.append(el('li', { class: 'gate', id: `g-${g.id}`, 'data-state': g.state }, [
-      el('span', { class: 'n', 'aria-hidden': 'true' }, String(i + 1)),
-      el('div', {}, [
-        el('div', { class: 'gname' }, g.name),
-      ]),
+      gateMark(g),
+      el('div', { class: 'gname' }, g.name),
       el('span', { class: 'st' + (APPROVAL_LABEL[g.approval] ? ' ask' : '') }, (APPROVAL_LABEL[g.approval] ?? STATE_LABEL[g.state]) + (g.updated ? ` · ${ago(g.updated)}` : '')),
       el('div', { class: 'ev', html: `<code>${escHtml(g.evidence)}</code>` }),
       g.note && g.state !== 'todo' ? el('div', { class: 'gnote' }, g.note) : null,
       g.id === 'shotlist' ? shotlistControls(g) : null,
       ...(g.id === 'primary' ? primaryControls(g) ?? [] : []),
       g.id === 'shotlist' && panel ? panel : null,
-      g.id === 'animatic' && g.done ? preview(`${media(slug, 'animatic.mp4')}?v=${encodeURIComponent(g.updated)}`) : null,
-      g.id === 'final' && g.done ? el('a', { class: 'review-img', href: media(slug, 'contact.png'), target: '_blank', rel: 'noopener' },
-        el('img', { src: `${media(slug, 'contact.png')}?v=${encodeURIComponent(g.updated)}`, alt: 'Contact sheet of the finished film', loading: 'lazy' })) : null,
+      g.id === 'animatic' && g.done ? more('animatic', 'Watch the animatic', () => preview(`${media(slug, 'animatic.mp4')}?v=${encodeURIComponent(g.updated)}`)) : null,
+      g.id === 'final' && g.done ? more('contact', 'See the contact sheet', () => el('a', { class: 'review-img', href: media(slug, 'contact.png'), target: '_blank', rel: 'noopener' },
+        faded(el('img', { src: `${media(slug, 'contact.png')}?v=${encodeURIComponent(g.updated)}`, alt: 'Contact sheet of the finished film', loading: 'lazy' })))) : null,
     ])));
-    const frames = $('#frames'); frames.textContent = '';
-    f.gates.forEach((g, i) => {
-      const a = railLink(`g-${g.id}`, [el('span', { class: 'n' }, String(i + 1)), el('span', { class: 'label' }, g.name)]);
-      a.dataset.lit = String(g.done);
-      a.setAttribute('aria-current', String(g.state === 'current'));
-      frames.append(el('li', {}, a));
-    });
     {   // agent status: rebuilt with the page, so it doesn't keep saying "running" after the agent stops
       const cmd = `follow brands/${slug}/docs/brief.md`;
       const { res: tr, body: tb } = await api(`/api/films/${encodeURIComponent(slug)}/terminal`);
@@ -512,13 +577,13 @@ async function viewFilm(slug) {
       handoff.innerHTML = '';
       handoff.append(
         el('div', { class: 'agent-strip' }, [
-          el('p', {}, live ? `The agent is running: ${tb.session.command}`
-            : tr.ok ? `Last agent session exited with code ${tb.session.exitCode}.`
-            : 'Hand the film to an agent. The folder is set up with the brief, film.json and the template.'),
-          el('a', { class: 'button run', href: `#/run/${encodeURIComponent(slug)}` }, live ? 'Open terminal' : 'Run agent'),
+          el('p', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0' }, live ? [el('span', { class: 'pill live' }, 'Running'), tb.session.command]
+            : tr.ok ? (tb.session.exitCode === 0 ? 'The agent finished.' : tb.session.exitCode === 129 ? 'You stopped the agent.' : `The agent stopped with code ${tb.session.exitCode}.`)
+            : 'No agent is working on this film.'),
+          el('a', { class: `button${live ? '' : ' primary'}`, href: `#/run/${encodeURIComponent(slug)}` }, live ? 'Open terminal' : 'Run agent'),
         ]),
         el('small', {}, [
-          'Or paste into an agent yourself: ', el('code', {}, cmd), ' ',
+          'Or paste into an agent yourself:', el('code', {}, cmd),
           el('button', { type: 'button', class: 'copy', onclick: async (e) => {
             try { await navigator.clipboard.writeText(cmd); e.currentTarget.textContent = 'Copied'; } catch { e.currentTarget.textContent = 'Select the text to copy'; }
           } }, 'Copy'),
@@ -579,7 +644,7 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
     if (!document.querySelector('link[href="vendor/xterm.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: 'vendor/xterm.css' }));
     const [{ Terminal }, { FitAddon }] = await Promise.all([import('./vendor/xterm.mjs'), import('./vendor/addon-fit.mjs')]);
     term = new Terminal({ fontFamily: 'ui-monospace, "JetBrains Mono", Menlo, monospace', fontSize: 13, cursorBlink: true, scrollback: 5000,
-      theme: { background: '#141922', foreground: '#E3E7EE', cursor: '#E3E7EE', selectionBackground: '#3B2FE066' } });
+      theme: { background: '#1B1B1B', foreground: '#E6E6E6', cursor: '#E6E6E6', selectionBackground: '#5A5A5A' } });
     fit = new FitAddon();
     term.loadAddon(fit);
     screen.hidden = false;
@@ -653,6 +718,11 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
     if (res.ok) { last = body.history.find((h) => h.state !== 'running') ?? null; sync(); }
   }
 
+  // Something started outside this pane (notes sent, a re-check): show it.
+  box.reattach = async () => {
+    const { res, body } = await api(`${base}/${enc}/terminal`);
+    if (res.ok) { session = body.session; sync(); await connect(); }
+  };
   (async () => {
     sync();
     if (open) await ensureTerm();
@@ -678,7 +748,7 @@ async function viewRun(slug) {
   $('#page').append(
     el('header', { class: 'run-head' }, [
       el('div', {}, [el('h1', {}, slug), switcher]),
-      el('a', { class: 'button quiet', href: `#/film/${enc}` }, 'Gates and shotlist'),
+      el('a', { class: 'button', href: `#/film/${enc}` }, 'Gates and shotlist'),
     ]),
     el('div', { class: 'handoff run-box' }, agentPane(slug, { open: true })),
   );
@@ -693,7 +763,7 @@ async function viewRun(slug) {
     const frames = $('#frames'); frames.textContent = '';
     body.gates.forEach((g, i) => {
       const a = el('a', { href: `#/film/${enc}`, title: APPROVAL_LABEL[g.approval] ?? STATE_LABEL[g.state] },
-        [el('span', { class: 'n' }, String(i + 1)), el('span', { class: 'label' }, g.name + (APPROVAL_LABEL[g.approval] ? ' · needs your OK' : ''))]);
+        [el('span', { class: 'n' }, String(i + 1)), el('span', { class: 'label' }, g.name + (APPROVAL_LABEL[g.approval] ? ', needs your OK' : ''))]);
       a.dataset.lit = String(g.done);
       a.setAttribute('aria-current', String(g.state === 'current'));
       frames.append(el('li', {}, a));
@@ -718,33 +788,15 @@ const NEED_ACTION = {
 };
 function renderDash(box, d) {
   box.textContent = '';
-  const alerts = 'Notification' in window && Notification.permission === 'default'
-    ? el('button', { type: 'button', class: 'quiet', onclick: async (e) => { await Notification.requestPermission(); e.currentTarget.remove(); } }, 'Alert me when a film needs me')
-    : null;
-  box.append(el('div', { class: 'list-head' }, [el('h1', {}, d.needs.length ? 'Needs you' : 'All clear'), alerts]));
-  if (d.needs.length) {
-    box.append(el('ul', { class: 'needs' }, d.needs.map((n) => el('li', { 'data-kind': n.kind }, [
-      el('div', {}, [el('div', { class: 'name' }, n.slug), el('div', { class: 'meta' }, n.text)]),
-      NEED_ACTION[n.kind](n),
-    ]))));
-  } else {
-    box.append(el('p', { class: 'lib-sub' }, 'No film or image job is waiting on you. Agents running and finished films are below.'));
-  }
-  if (d.running.length) {
-    box.append(el('h2', { class: 'dash-h' }, 'Running'));
-    box.append(el('ul', { class: 'needs running' }, d.running.map((r) => el('li', {}, [
-      el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.image ? 'image job · ' : ''}${r.runner} · started ${ago(r.startedAt)}`)]),
-      el('a', { class: 'button', href: r.image ? `#/images/${encodeURIComponent(r.slug)}` : `#/run/${encodeURIComponent(r.slug)}` }, 'Open terminal'),
-    ]))));
-  }
-  if (d.finished.length) {
-    box.append(el('h2', { class: 'dash-h' }, [ 'Recently finished ', el('a', { href: '#/library' }, 'Library') ]));
-    box.append(el('ul', { class: 'recent' }, d.finished.map((f) => el('li', {}, el('a', { href: `#/library/${encodeURIComponent(f.slug)}` }, [
-      cover(f.cover),
-      el('span', {}, `${f.title} · ${f.count} film${f.count === 1 ? '' : 's'}${f.versions > 1 ? ` · ${f.versions} versions` : ''}`),
-    ])))));
-  }
-  if (d.terminal) box.append(el('p', { class: 'meta' }, d.terminal));
+  if (d.needs.length) box.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'Needs you'), el('ul', { class: 'needs' }, d.needs.map((n) => el('li', { 'data-kind': n.kind }, [
+    el('div', {}, [el('div', { class: 'name' }, n.slug), el('div', { class: 'meta' }, n.text)]),
+    NEED_ACTION[n.kind](n),
+  ])))]));
+  if (d.running.length) box.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'Running'), el('ul', { class: 'needs running' }, d.running.map((r) => el('li', {}, [
+    el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.image ? 'Image job · ' : ''}${RUNNER_NAME[r.runner] ?? r.runner} · started ${ago(r.startedAt)}`)]),
+    el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button', href: r.image ? `#/images/${encodeURIComponent(r.slug)}` : `#/run/${encodeURIComponent(r.slug)}` }, 'Open terminal')]),
+  ])))]));
+  if (d.terminal) box.append(el('p', { class: 'fatal', style: 'padding:0' }, d.terminal));
 }
 
 // A delivered film's brief changed: make brands/<brand>-vN/ (seeded from the last version) and
@@ -756,6 +808,15 @@ async function makeNextVersion(slug, btn) {
   if (!res.ok) { if (btn) btn.disabled = false; alert(body.error || 'Couldn’t make the new version.'); return; }
   pollNeeds();
   location.hash = `#/run/${encodeURIComponent(body.slug)}`;
+}
+
+// A revision version: a copy of the delivered film to change one thing in. Its notes panel opens on arrival.
+async function makeRevisionVersion(slug, btn) {
+  const { res, body } = await post(`/api/films/${encodeURIComponent(slug)}/version`, { revise: true });
+  if (!res.ok) { btn.disabled = false; alert(body.error || 'Couldn’t make the revision version.'); return; }
+  sessionStorage.setItem('studio.openNotes', body.slug);
+  pollNeeds();
+  location.hash = `#/film/${encodeURIComponent(body.slug)}`;
 }
 
 async function resumeAgent(slug, session, btn) {
@@ -785,6 +846,7 @@ async function pollNeeds() {
     }
   }
   seenNeeds = keys;
+  onDash?.(d);
 }
 pollNeeds();
 setInterval(pollNeeds, 8000);
@@ -793,56 +855,54 @@ setInterval(pollNeeds, 8000);
 const RUNNER_NAME = { claude: 'Claude', opencode: 'OpenCode', custom: 'Custom' };
 const took = (a, b) => { if (!a || !b) return ''; const s = Math.round((new Date(b) - new Date(a)) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
 async function viewAgents() {
-  shell({ railTitle: 'Films' });
+  shell();
   document.title = 'Agents · Motion studio';
   const page = $('#page');
-  page.append(el('div', { class: 'list-head' }, [el('h1', {}, 'Agents')]));
   const { res, body: d } = await api('/api/agents');
   if (!res.ok) return fatal('Couldn’t read agent sessions. Is <code>node studio.mjs</code> running?');
+  page.append(el('div', { class: 'page-head' }, el('div', {}, [el('h1', {}, 'Agents'),
+    el('p', { class: 'lede' }, d.live.length ? `${d.live.length} running.` : 'None running.')])));
   if (d.terminal) page.append(el('p', { class: 'fatal' }, d.terminal));
-
-  page.append(el('h2', { class: 'dash-h' }, 'Running now'));
-  page.append(d.live.length
-    ? el('ul', { class: 'needs running' }, d.live.map((s) => el('li', {}, [
-      el('div', {}, [el('div', { class: 'name' }, s.slug), el('div', { class: 'meta' }, `${RUNNER_NAME[s.runner]} · running for ${took(s.startedAt, new Date().toISOString())}`)]),
-      el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(s.slug)}` }, 'Open terminal'),
-    ])))
-    : el('p', { class: 'lib-sub' }, 'No agent is running.'));
+  if (d.live.length) page.append(el('section', { style: 'margin:24px 0 0' }, [el('h2', { class: 'dash-h' }, 'Running now'), el('ul', { class: 'needs running' }, d.live.map((s) => el('li', {}, [
+    el('div', {}, [el('div', { class: 'name' }, s.slug), el('div', { class: 'meta' }, `${RUNNER_NAME[s.runner]} · running for ${took(s.startedAt, new Date().toISOString())}`)]),
+    el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(s.slug)}` }, 'Open terminal')]),
+  ])))]));
 
   if (!d.films.length) {
-    page.append(el('div', { class: 'empty', html: 'No films yet. Start one from a brief on <a href="#/">Home</a>.' }));
+    page.append(el('div', { class: 'empty', style: 'margin-top:24px', html: 'No films yet. Start one from a brief on <a href="#/">Home</a>.' }));
     return;
   }
   const liveSlugs = new Set(d.live.map((s) => s.slug));
-  for (const f of d.films) {
-    const id = `a-${f.slug}`;
-    const sec = el('section', { class: 'agent-film', id }, [
-      el('div', { class: 'list-head' }, [
-        el('h2', {}, f.version > 1 ? `${f.title} v${f.version}` : f.title),
-        el('div', { class: 'acts' }, [
-          el('a', { class: 'button', href: `#/film/${encodeURIComponent(f.slug)}` }, 'Gates'),
-          liveSlugs.has(f.slug)
-            ? el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(f.slug)}` }, 'Open terminal')
-            : el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(f.slug)}` }, 'New agent'),
-        ]),
-      ]),
+  const outcome = (h) => (h.state === 'running' ? 'Running' : h.state === 'interrupted' ? 'Cut off by a studio restart'
+    : h.exitCode === 0 ? `Finished · ${took(h.startedAt, h.endedAt)}` : h.exitCode === 129 ? `Stopped by you · ${took(h.startedAt, h.endedAt)}` : `Exited with code ${h.exitCode}`);
+  const bad = (h) => h.state !== 'running' && h.exitCode !== 0 && h.exitCode !== 129;
+  const CAP = 5;
+  const films = [...d.films].sort((a, b) => String(b.history[0]?.startedAt ?? '').localeCompare(String(a.history[0]?.startedAt ?? '')));
+  const box = el('div', { style: 'margin-top:24px;border-bottom:1px solid var(--rule)' });
+  for (const f of films) {
+    const last = f.history[0], live = liveSlugs.has(f.slug), enc = encodeURIComponent(f.slug);
+    const row = (h) => el('li', { 'data-state': h.state, 'data-bad': String(bad(h)) }, [
+      el('span', { class: 'when' }, ago(h.startedAt)),
+      el('span', { class: 'who' }, RUNNER_NAME[h.runner] + (h.resumedFrom ? ', resumed' : '')),
+      el('span', { class: 'how' }, outcome(h)),
+      el('span', { class: 'act' }, h.state !== 'running' && h.resumable && !live ? el('button', { type: 'button', onclick: (e) => resumeAgent(f.slug, h.id, e.currentTarget) }, 'Resume') : null),
     ]);
-    if (!f.history.length) sec.append(el('p', { class: 'meta' }, 'No agent has run on this film yet.'));
-    else {
-      sec.append(el('ul', { class: 'sessions' }, f.history.map((h) => el('li', { 'data-state': h.state }, [
-        el('span', { class: 'when' }, ago(h.startedAt)),
-        el('span', { class: 'who' }, RUNNER_NAME[h.runner] + (h.resumedFrom ? ' (resumed)' : '')),
-        el('span', { class: 'how' }, h.state === 'running' ? 'Running' : h.state === 'interrupted' ? 'Cut off by a studio restart'
-          : h.exitCode === 0 ? `Finished · ${took(h.startedAt, h.endedAt)}` : h.exitCode === 129 ? `Stopped by you · ${took(h.startedAt, h.endedAt)}` : `Exited with code ${h.exitCode}`),
-        el('span', { class: 'act' }, h.state === 'running' ? null
-          : h.resumable && !liveSlugs.has(f.slug) ? el('button', { type: 'button', onclick: (e) => resumeAgent(f.slug, h.id, e.currentTarget) }, 'Resume')
-          : null),
-      ]))));
-      sec.append(el('a', { class: 'transcript', href: `/api/films/${encodeURIComponent(f.slug)}/terminal/log`, target: '_blank', rel: 'noopener' }, 'Read the transcript'));
-    }
-    page.append(sec);
-    $('#frames').append(el('li', {}, railLink(id, [el('span', { class: 'n' }, liveSlugs.has(f.slug) ? '●' : String(f.history.length)), el('span', { class: 'label' }, f.version > 1 ? `${f.title} v${f.version}` : f.title)]))); 
+    const list = el('ul', { class: 'sessions' }, f.history.slice(0, CAP).map(row));
+    const foot = el('div', { class: 'agent-foot' }, [
+      f.history.length > CAP ? el('button', { type: 'button', class: 'quiet', style: 'min-height:24px;padding:0', onclick: (e) => { list.append(...f.history.slice(CAP).map(row)); e.currentTarget.remove(); } }, `Show ${f.history.length - CAP} older`) : null,
+      f.history.length ? el('a', { href: `/api/films/${enc}/terminal/log`, target: '_blank', rel: 'noopener' }, 'Read the transcript') : null,
+      el('a', { href: `#/film/${enc}` }, 'Gates'),
+    ]);
+    box.append(el('details', { class: 'agent-film', open: live }, [
+      el('summary', {}, [
+        el('span', { class: 'name' }, f.version > 1 ? `${f.title} v${f.version}` : f.title),
+        el('span', { class: 'last' }, last ? `${outcome(last)} · ${ago(last.startedAt)} · ${f.history.length} session${f.history.length === 1 ? '' : 's'}` : 'No agent has run yet'),
+        el('a', { class: `button${live ? ' primary' : ''}`, href: `#/run/${enc}` }, live ? 'Open terminal' : 'New agent'),
+      ]),
+      f.history.length ? list : null, foot,
+    ]));
   }
+  page.append(box);
 }
 
 // ═══ View: Film Library ══════════════════════════════════════════
@@ -852,42 +912,40 @@ const formatName = (f) => f.charAt(0).toUpperCase() + f.slice(1);
 const media = (slug, file) => `/media/${encodeURIComponent(slug)}/${encodeURIComponent(file)}`;
 
 // A brand's cover: newest version's poster, else its first film's frame at 1s.
-const cover = (c) => c.kind === 'image'
+const cover = (c) => faded(c.kind === 'image'
   ? el('img', { src: media(c.slug, c.file), alt: '', loading: 'lazy' })
-  : el('video', { src: `${media(c.slug, c.file)}#t=1`, preload: 'metadata', muted: true, playsinline: true, 'aria-hidden': 'true' });
+  : el('video', { src: `${media(c.slug, c.file)}#t=1`, preload: 'metadata', muted: true, playsinline: true, 'aria-hidden': 'true' }));
 
 async function viewLibrary() {
   shell();
   document.title = 'Library · Motion studio';
   const page = $('#page');
-  page.append(el('div', { class: 'list-head' }, [el('h1', {}, 'Library')]));
   const { res, body: brands } = await api('/api/library');
   if (!res.ok) return fatal('Couldn’t read the library. Is <code>node studio.mjs</code> running?');
+  page.append(el('div', { class: 'page-head' }, el('div', {}, [el('h1', {}, 'Library'),
+    brands.length ? el('p', { class: 'lede' }, `${brands.length} brand${brands.length === 1 ? '' : 's'}, ${brands.reduce((n, b) => n + b.count, 0)} films`) : null])));
   if (!brands.length) {
-    page.append(el('div', { class: 'empty', html: 'No finished films yet. A film lands here when <code>finalize.mjs</code> has written its masters. <a href="#/">Go to Home</a>' }));
+    page.append(el('div', { class: 'empty', style: 'margin-top:24px', html: 'No finished films yet. A film lands here when <code>finalize.mjs</code> has written its masters. <a href="#/">Go to Home</a>' }));
     return;
   }
-  page.append(el('p', { class: 'lib-sub' }, `${brands.length} brand${brands.length === 1 ? '' : 's'} · ${brands.reduce((n, b) => n + b.count, 0)} films`));
   const grid = el('ul', { class: 'folders' });
   for (const b of brands) {
     const top = b.versions[0];
     const formats = [...new Set(top.videos.map((v) => formatName(v.format)))].join(', ');
     const meta = [b.versions.length > 1 ? `${b.versions.length} versions, latest v${top.version}` : null,
       `${b.count} film${b.count === 1 ? '' : 's'}`, formats, secs(top.videos[0].duration), ago(b.updated)].filter(Boolean).join(' · ');
-    // sheets behind the mount: one per extra version, else per extra format (max 2)
-    const stack = Math.min(Math.max(b.versions.length, top.videos.length) - 1, 2);
-    grid.append(el('li', {}, el('a', { class: 'folder', href: `#/library/${encodeURIComponent(b.slug)}`, 'data-stack': stack }, [
-      el('div', { class: 'mount' }, cover(b.cover)),
+    grid.append(el('li', {}, hoverPlay(el('a', { class: 'folder', href: `#/library/${encodeURIComponent(b.slug)}` }, [
+      el('div', { class: 'thumb' }, cover(b.cover)),
       el('div', { class: 'fname' }, b.title),
       el('div', { class: 'fmeta' }, meta),
-    ])));
+    ]))));
   }
   page.append(grid);
 }
 
 // One brand: a shelf per version, newest first. Each film plays full screen on click.
 async function viewBrand(slug) {
-  shell({ railTitle: 'Versions' });
+  shell();
   document.title = `${slug} · Library · Motion studio`;
   const page = $('#page');
   const { res, body: b } = await api(`/api/library/${encodeURIComponent(slug)}`);
@@ -895,20 +953,20 @@ async function viewBrand(slug) {
   document.title = `${b.title} · Library · Motion studio`;
   const multi = b.versions.length > 1;
   page.append(el('header', { class: 'film-head' }, [
+    el('a', { class: 'crumb', href: '#/library' }, 'Library'),
     el('h1', {}, b.title),
-    el('p', { html: `<a href="#/library">Library</a> · ${b.count} film${b.count === 1 ? '' : 's'}${multi ? ` in ${b.versions.length} versions` : ''}` }),
+    el('p', {}, `${b.count} film${b.count === 1 ? '' : 's'}${multi ? ` in ${b.versions.length} versions` : ''}`),
   ]));
-  const frames = $('#frames');
   for (const v of b.versions) {
     const id = `ver-${v.version}`;
     const label = `${b.title}${multi ? ` v${v.version}` : ''}`;
     const reel = { slug: v.slug, title: label, videos: v.videos };
     const shelf = el('ul', { class: 'shelf' });
     v.videos.forEach((f, i) => shelf.append(el('li', { class: 'film', style: `--ar:${f.w / f.h}` }, [
-      el('button', { type: 'button', class: 'screen', 'aria-label': `Play ${label} ${formatName(f.format)} full screen`, onclick: () => play(reel, i) }, [
-        el('video', { src: `${media(v.slug, f.file)}#t=1`, preload: 'metadata', muted: true, playsinline: true, 'aria-hidden': 'true', tabindex: '-1' }),
+      hoverPlay(el('button', { type: 'button', class: 'screen', 'aria-label': `Play ${label} ${formatName(f.format)} full screen`, onclick: () => play(reel, i) }, [
+        faded(el('video', { src: `${media(v.slug, f.file)}#t=1`, preload: 'metadata', muted: true, playsinline: true, 'aria-hidden': 'true', tabindex: '-1' })),
         el('span', { class: 'play', 'aria-hidden': 'true' }),
-      ]),
+      ])),
       el('div', { class: 'fname' }, `${formatName(f.format)} · ${f.w}×${f.h}`),
       el('div', { class: 'fmeta' }, [secs(f.duration), f.fps && `${f.fps} fps`, f.audio === false && 'no audio', mb(f.size)].filter(Boolean).join(' · ')),
       el('div', { class: 'dl' }, [
@@ -921,7 +979,6 @@ async function viewBrand(slug) {
         el('a', { href: `#/film/${encodeURIComponent(v.slug)}` }, 'Gates')]) : null,
       shelf,
     ]));
-    frames.append(el('li', {}, railLink(id, [el('span', { class: 'n' }, `v${v.version}`), el('span', { class: 'label' }, `${v.videos.length} film${v.videos.length === 1 ? '' : 's'}`)])));
   }
 }
 
@@ -983,7 +1040,7 @@ async function route() {
     // The Images section lives with the image engine (pge/studio/view.mjs, served as /pge.mjs).
     editing = null;
     const { viewImages, viewJob } = await import('./pge.mjs');
-    const ctx = { $, el, api, post, shell, fatal, escHtml, ago, agentPane, renderMarkdown, railLink, onLeave: (f) => cleanup.push(f) };
+    const ctx = { $, el, api, post, shell, fatal, escHtml, ago, agentPane, renderMarkdown, railLink, gateTrack, gateMark, faded, onLeave: (f) => cleanup.push(f) };
     return view ? viewJob(ctx, slug) : viewImages(ctx);
   }
   if (view === 'film') return viewFilm(slug);
@@ -1000,6 +1057,24 @@ addEventListener('hashchange', () => {
     history.replaceState(null, '', lastHash); return;
   }
   lastHash = location.hash;
-  route();
+  navigate();
 });
-route();
+// One view at a time, and only the newest: fast clicks can't leave two views writing into the page.
+// The old page holds until the new one is ready, then a short cross-fade (studio/index.html). Browsers without view transitions just swap.
+let routing = false, again = false;
+async function navigate() {
+  if (routing) { again = true; return; }
+  routing = true;
+  do {
+    again = false;
+    if (document.startViewTransition && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches && $('#page').children.length) {
+      const vt = document.startViewTransition(() => route());
+      // A transition never holds the page up: if the browser is slow to run it, the new page simply appears.
+      const giveUp = setTimeout(() => vt.skipTransition(), 900);
+      vt.finished.catch(() => {}).finally(() => clearTimeout(giveUp));
+      await vt.updateCallbackDone.catch(() => {});
+    } else await route().catch(() => {});
+  } while (again);
+  routing = false;
+}
+navigate();

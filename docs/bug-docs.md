@@ -9,6 +9,33 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 
 ---
 
+## 2026-10-10 · Logged by the massive-barbecue film run
+
+### E-OPEN-3 · `lib/layout.js` anchors under a clip / `check.mjs` · med · **open**
+- **Symptom:** on `brands/massive-barbecue`, the first `check.mjs` run reported 7 (vertical) / 9 (square) failures, of which
+  5 / 7 were false: words rising into or sinking out of a line mask (the house "rise through a mask" entry and "sink back
+  into the mask" exit) collided with the line below or overflowed their card while the clip hid them.
+- **Cause:** `L.text` / `L.anchor` measure the glyph or rect through the current transform only. The canvas clip is not part
+  of the record, so a word translated 100% out of its mask still reports its full box at the translated position.
+- **Proposed fix:** a `L.clip(g, x, y, w, h)` (or an `opts.clip` on `anchor`) that pushes the clip rect through the transform,
+  and `anchor()` intersects with the active clip stack. Zero-area results drop `parent` and are skipped by every check
+  (they already are for streak and collision).
+- **Workaround used (brand only):** the film's `masked()` helper keeps its own clip stack and cuts each text / box anchor to the
+  visible part as it is drawn (`cutToMasks` in `brands/massive-barbecue/index.html`). A post-pass that re-cut every anchor after
+  the clip was popped produced false `streak` reports on every rise (not understood yet; cutting at draw time does not), so
+  boxes are cut where they are anchored.
+- **Verified:** with the workaround, both formats pass (95 anchors, 7/7 clicks); the real bugs it left visible were fixed in the
+  film (square cards cut by a lean zoom, tracker card cut by a push).
+- **Seen again (brands/chris-dev, 2026-10-10), non-rectangular clips:** the film's floods/drains clip whole scenes to a
+  *rotated* rounded rect (the logo's slash). 13 of the first 16 check failures were collisions between the scene inside the
+  slash and the scene under it while the slash covered one of them. A rect-only `L.clip` wouldn't cover this; the fix
+  needs `L.clip` to take a path (or a polygon) and test anchor corners against it.
+  **Workaround (brand only):** in `draw()`, after each clipped scene, anchors it drew wholly outside the slash and anchors of
+  earlier scenes wholly inside it are zeroed (`slashCover` / `hideAnchor` in `brands/chris-dev/index.html`). Partially
+  covered anchors stay, so real overlaps still report. With it: both formats pass (48 anchors, 2/2 clicks).
+
+---
+
 ## 2026-10-08 · Logged by the portfolio film run (fixed after the run)
 
 ### E-OPEN-1 · `shots.mjs events` (scene handoffs) · low · **fixed**

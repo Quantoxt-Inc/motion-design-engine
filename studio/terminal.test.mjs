@@ -221,3 +221,46 @@ test('guard: a fresh run on a job with work needs { confirm: true }; blocked job
   assert.equal(backedUp, 1);
   rmSync(r2, { recursive: true, force: true });
 });
+
+test('revision notes: a new agent follows revisions.md; a running one gets them typed in, then Enter', async () => {
+  const { spawn, spawned } = fakeSpawn();
+  mkdirSync(join(root, 'brands', 'rev', 'out'), { recursive: true });
+  let open = true, backups = 0;
+  const revise = () => (open ? { target: 'docs/revisions.md', prompt: 'follow brands/rev/docs/revisions.md', before: () => backups++ } : { status: 400, error: 'No notes.' });
+  const t = createTerminals({ root, spawn, opencode: noOpencode, revise, guard: () => ({ block: true, message: 'a revision never meets this' }) });
+  open = false;
+  assert.equal(t.start('rev', { revision: true, runner: 'claude' }).status, 400);
+  assert.equal(spawned.length, 0);
+  open = true;
+  assert.equal(t.start('rev', { revision: true, runner: 'nope' }).status, 400);
+  assert.equal(t.start('rev', { revision: true, runner: 'claude' }).status, 201);
+  assert.equal(spawned[0].args.at(-1), 'follow brands/rev/docs/revisions.md');
+  assert.equal(backups, 1, 'the backup runs before the agent starts');
+  const r = t.start('rev', { revision: true, runner: 'claude' });
+  assert.deepEqual([r.status, r.sent], [200, true]);
+  assert.equal(spawned.length, 1, 'no second agent');
+  assert.equal(spawned[0].input, 'follow brands/rev/docs/revisions.md');
+  await new Promise((d) => setTimeout(d, 200));
+  assert.equal(spawned[0].input, 'follow brands/rev/docs/revisions.md\r');
+  spawned[0].exit(0);
+  // A custom command isn't typed into.
+  assert.equal(t.start('rev', { revision: true, runner: 'custom', command: 'my-agent <brief>' }).status, 201);
+  assert.match(spawned[1].args[1], /^my-agent brands\/rev\/docs\/revisions\.md$/);
+  assert.equal(t.start('rev', { revision: true, runner: 'claude' }).status, 409);
+  assert.equal(spawned[1].input, '');
+  spawned[1].exit(0);
+});
+
+test('re-check: runs the job\'s own commands, no agent, and never on top of something running', () => {
+  const { spawn, spawned } = fakeSpawn();
+  mkdirSync(join(root, 'brands', 'chk', 'out'), { recursive: true });
+  const t = createTerminals({ root, spawn, opencode: noOpencode, recheck: () => ({ line: 'node check.mjs --dir brands/chk' }) });
+  const r = t.start('chk', { recheck: true });
+  assert.equal(r.status, 201);
+  assert.deepEqual(spawned[0].args, ['-lc', 'node check.mjs --dir brands/chk']);
+  assert.equal(t.start('chk', { recheck: true }).status, 409);
+  spawned[0].exit(0);
+  const no = createTerminals({ root, spawn, opencode: noOpencode, recheck: () => ({ status: 409, error: 'Delivered.' }) });
+  assert.equal(no.start('chk', { recheck: true }).error, 'Delivered.');
+});
+

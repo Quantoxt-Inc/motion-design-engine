@@ -12,6 +12,9 @@ import { grain, vignette } from './lib/texture.js';
 // Film manifest: dimensions, duration, beat grid. Renderers and shots.mjs read this.
 const film = await fetch('./film.json').then((r) => r.json());
 const beats = await fetch('./' + (film.beats || 'beats.json')).then((r) => r.json()).catch(() => null);
+// Words, colours and key timings: read from content.json, so the human can change them in the studio with no agent.
+// Add your own keys, named so a human knows what they are (hero, cta, bg). Every word on screen and every brand colour goes here.
+const C = await fetch('./content.json').then((r) => r.json());
 
 // Query params (set by renderers, e.g. animatic) override the manifest
 const qs = new URLSearchParams(location.search);
@@ -33,8 +36,8 @@ const L = createLayout();
 window.LAYOUT = L;
 
 // ---- timing: one table, read by the drawing code AND exported for shots.mjs/check.mjs ----
-const CLICKS = [{ t: 5.4, target: 'unlock' }];           // a click names its target; never coordinates
-const SWAP = 5.4;                                        // "Unlock" → "Unlocked", on the click
+const CLICKS = [{ t: C.time.unlockClick, target: 'unlock' }];   // a click names its target; never coordinates
+const SWAP = C.time.unlockClick;                         // "Unlock" → "Unlocked", on the click
 const COUNT = [[3.4, 120], [4.4, 150]];                  // coin balance rolls up
 window.EVENTS = { clicks: CLICKS, swaps: [SWAP] };
 const FLOOD = 6.4;                                       // the button grows into the next scene's background
@@ -49,7 +52,7 @@ window.ready = (async () => {
 })();
 
 // ---- scenes: one object per shot, pure functions of t ----
-const BG = '#141413', INK = '#F0EEE6', ACCENT = '#D97757', CARD = '#1F1E1C', HAIR = '#3A3935';
+const { bg: BG, ink: INK, accent: ACCENT, card: CARD, hair: HAIR } = C.color;
 // Exits: a scene leaves by turning into the next one (shrink into the motif, flood, morph) or by sinking back
 // into the mask it rose from. Never by flying across the frame: the renderer's blur draws a fast fly-off as
 // separate see-through copies (check.mjs "streak").
@@ -60,7 +63,7 @@ const SCENES = [
       g.save(); g.translate(0, y);
       g.beginPath(); g.rect(-EX, -size * 0.84, 2 * EX, size * 1.08); g.clip();
       g.fillStyle = INK; g.font = `700 ${size}px "Instrument Serif", serif`;
-      g.textAlign = 'center'; g.fillText('TITLE', 0, (1 - s + sink) * size * 1.08);
+      g.textAlign = 'center'; g.fillText(C.text.title, 0, (1 - s + sink) * size * 1.08);
       g.restore();
       // The accent bar is the motif: it becomes the card's top edge in the next scene.
       const grow = spring(t - 2.4, 150, 24), bw = 640 + (760 - 640) * grow;
@@ -80,7 +83,7 @@ const SCENES = [
 
       // Chip: its width is measured from its text, and the label is anchored inside it.
       g.font = '500 40px "Geist", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      const label = 'coins', lw = g.measureText(label).width, digits = 3, step = 26, pad = 28;
+      const label = C.text.chip, lw = g.measureText(label).width, digits = 3, step = 26, pad = 28;
       const chipW = pad + digits * step + 14 + lw + pad, chipX = -cw / 2 + 48, chipY = top + 60;
       g.fillStyle = BG; g.fillRect(chipX, chipY, chipW, 64);
       L.anchor(g, 'chip', chipX, chipY, chipW, 64);
@@ -95,7 +98,7 @@ const SCENES = [
       g.fillStyle = done > 0.5 ? ACCENT : INK; g.fillRect(bx, by, bw, bh);
       L.anchor(g, 'unlock', bx, by, bw, bh);
       g.fillStyle = BG; g.textAlign = 'center'; g.font = '600 40px "Geist", sans-serif';
-      swapText(g, 'Unlock', 'Unlocked', done, 0, by + 56, 40);
+      swapText(g, C.text.button, C.text.buttonDone, done, 0, by + 56, 40);
       g.restore();
   }},
   { from: FLOOD, to: DUR, draw(t) {
@@ -108,17 +111,17 @@ const SCENES = [
       const rise = spring(t - 0.45, 170, 26), w = F.width * 0.86;
       g.save();
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      const size = fitText(g, 'Unlocked.', w, '700 {size}px "Instrument Serif", serif');
+      const size = fitText(g, C.text.hero, w, '700 {size}px "Instrument Serif", serif');
       g.beginPath(); g.rect(-EX, -size * 0.8, 2 * EX, size * 1.05); g.clip();
       g.fillStyle = BG;
-      L.text(g, 'hero', 'Unlocked.', 0, size * 0.2 + (1 - rise) * size * 1.05);
-      g.fillText('Unlocked.', 0, size * 0.2 + (1 - rise) * size * 1.05);
+      L.text(g, 'hero', C.text.hero, 0, size * 0.2 + (1 - rise) * size * 1.05);
+      g.fillText(C.text.hero, 0, size * 0.2 + (1 - rise) * size * 1.05);
       g.restore();
       const sub = spring(t - 0.75, 170, 26);
       if (sub > 0.01) {
         g.save(); g.beginPath(); g.rect(-EX, size * 0.3, 2 * EX, 60); g.clip();
         g.fillStyle = BG; g.font = '500 34px "Geist", sans-serif'; g.textAlign = 'center';
-        g.fillText('chapter 2 is yours', 0, size * 0.3 + 44 + (1 - sub) * 60);
+        g.fillText(C.text.heroSub, 0, size * 0.3 + 44 + (1 - sub) * 60);
         g.restore();
       }
   }},

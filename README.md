@@ -9,6 +9,11 @@ agent in a terminal in the browser → approve its shotlist → watch the finish
 Library. Briefs take **design references**: images and short clips, each with a note saying what to
 take from it. Its **Images** section does the same for stills, posters and carousels (`pge/README.md`).
 
+**Changing one thing doesn't mean starting over.** On a film or image job page: **Revision notes** pin a note to a moment or panel and send them to the agent, which
+changes only that and proves nothing else moved (`revise.mjs`). **Words, colours and timing** edits `content.json` with no agent, then runs the checks and the render.
+**Ask for changes** sits under a shotlist or plan. A delivered film isn't touched: **Make a revision version** copies it to `-vN`.
+Agents can start from the proven moves in `lib/recipes.js` (`docs/recipes/sheet.png`) and put real 3D devices on screen (`lib/device.js`).
+
 ## Requirements
 
 | Need | Why | Check |
@@ -74,6 +79,7 @@ node render-parallel.mjs --dir brands/<brand> --all-formats --formats vertical  
 node shots.mjs beats --dir brands/<brand>                     # critique stills
 node shots.mjs events --dir brands/<brand> --format all       # clicks, swaps, transforms, every format
 node shots.mjs contact --dir brands/<brand>                   # one still per bar → out/contact.png
+node revise.mjs --dir brands/<brand> baseline                 # before a revision: hash the frames (then `changed`, to see what moved)
 node render-parallel.mjs --dir brands/<brand> --scan          # ~3 min input for holds.mjs
 node holds.mjs --dir brands/<brand>                           # one-frame pops + dead holds (+ out/pops.png)
 node render-parallel.mjs --dir brands/<brand> --scan --from 12 --dur 2   # check one fix fast

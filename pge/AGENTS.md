@@ -22,6 +22,8 @@ The root's look rules still apply where they make sense for a still, and are res
 - `window.ready` awaits `document.fonts.load()` for every face and weight you draw, and `img.decode()` for images.
 - Draw in design units: 1080 across the short side, origin at the centre. Size anything that reaches the edge from
   `F` (`F.EX`, `F.EY`, `F.across()`), never from fixed pixels, so every format in `job.json` works.
+- Every word on a panel and every brand colour lives in `content.json` (`text`, `color`; the template shows how), read at load, named so a human knows
+  what it is. The human edits these in the studio with no agent, and an edit re-opens the checks.
 - **All text goes through `S.text(g, name, str, x, y, { size, font })` or `paragraph(S, …)`** so the checker can see it.
   Text drawn with a bare `fillText` is invisible to the checks: that's a bug.
 - Anchor every drawing that sits near words (the motif, doodles, guides, arrows) with `L.anchor(g, name, x, y, w, h, { solid: true })`
@@ -29,10 +31,14 @@ The root's look rules still apply where they make sense for a still, and are res
 - You may import any `lib/*.js` helper: `fitText` / `flood` / `wipe` (`lib/transitions.js`), `grain` / `vignette`
   (`lib/texture.js`), `ink` / `strokeLine` / `trace` / `boil` (`lib/hand.js`), `iso` / `cube` / `drawHinged`
   (`lib/project.js`), `spring` (`lib/motion.js`). Helpers that take `t` get a fixed value per panel (e.g. `grain(g, i, F)`).
+  Moves that already worked are in `lib/recipes.js` (see `docs/recipes/sheet.png`; call them with a fixed t, adapt them, don't paste them). A product can be a real 3D
+  device, with your screenshot on it and real light: `createDevice` from `lib/device.js`, awaited in `window.ready`.
   A still can show a motion frozen mid-way (a spring at 0.6, a stroke half drawn) and stay deterministic.
 
 ## Tools
 - `node pge/render.mjs --dir pge/jobs/<job> --draft` → `out/draft/<format>/NN-<panel>.png` + `out/draft/contact_<format>.png`.
+- `docs/revisions.md`: if the prompt points you there, follow it and change nothing but what the notes ask. `node revise.mjs --dir pge/jobs/<job> baseline`
+  before the edit and `changed` after prove the other panels didn't move.
 - `node pge/check.mjs --dir pge/jobs/<job>` → `out/check.json`. Every format, every panel:
   `collision` (texts overlap), `overflow` (text out of its parent), `off-frame` (cut by the edge; mark real bleed
   `{ bleed: true }`), `phone-size` (under 11px when shown 360px wide: under ~33 design units on a 1080 frame),

@@ -11,13 +11,16 @@
 //   GET  /api/pge/jobs/:slug             gates + rendered images
 //   GET  /api/pge/jobs/:slug/plan        story plan text + sha256 + approval
 //   POST /api/pge/jobs/:slug/plan/approve|revoke
+//   GET|POST /api/pge/jobs/:slug/revisions, DELETE …/revisions/:id, GET|PUT …/content  revision notes and content.json (studio/edits.mjs)
 //   POST|GET|DELETE /api/pge/jobs/:slug/terminal, GET …/terminal/history, …/terminal/log, WS …/terminal/ws
-//   GET  /pge-media/:slug/<path under out/>.png, /pge-media/:slug/finals.zip[?format=]
+//   GET  /pge-media/:slug/<path under out/>.png[?thumb=1], /pge-media/:slug/finals.zip[?format=]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync, createReadStream, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname, basename } from 'node:path';
+import { execFile } from 'node:child_process';
 import { BRIEFS, JOBS, briefs, jobs, gates, images, scaffold, planFile, approvePlan, revokePlan, mediaPath, finalFiles, refs } from './jobs.mjs';
 import { refsRoute } from '../../studio/refs.mjs';
+import { editsRoute } from '../../studio/edits.mjs';
 import { zip } from '../lib/zip.mjs';
 import { filmTranscript } from '../../studio/transcript.mjs';
 
@@ -80,6 +83,11 @@ export async function pgeApi(req, res, path, ctx) {
     return send(res, r.status, r);
   }
 
+  if (m[1] === 'jobs' && await editsRoute(req, res, { dir: join(root, JOBS, slug), sub, send, readBody, sameOrigin, info: { kind: 'image', rel: `${JOBS}/${slug}` },
+    limits: async () => {
+      const im = await images(root, slug);
+      return { panels: im.byFormat[0]?.files.length || new Set(im.draft.map((d) => d.split('/').pop())).size };
+    } }) !== false) return;
   const history = () => terminals?.history(slug) ?? [];
   if (sub === 'terminal/history' && req.method === 'GET') return send(res, 200, { history: history() });
   if (sub === 'terminal/log' && req.method === 'GET') {
@@ -103,7 +111,17 @@ export async function pgeApi(req, res, path, ctx) {
   return send(res, 404, { error: 'Unknown endpoint.' });
 }
 
-// GET /pge-media/:slug/<path>.png → a rendered image (?download=1 to save it).
+// A 600px JPEG of a rendered PNG, made once and kept in .thumbs/ beside it (the file's size and time in its name, so a new render gets a new one).
+const making = new Map();
+function thumbOf(file) {
+  const st = statSync(file), dir = join(dirname(file), '.thumbs'), out = join(dir, `${basename(file, '.png')}-${st.size}-${Math.round(st.mtimeMs)}.jpg`);
+  if (existsSync(out)) return Promise.resolve(out);
+  if (!making.has(out)) making.set(out, mkdir(dir, { recursive: true }).then(() => new Promise((ok) =>
+    execFile('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vf', 'scale=600:-2:flags=lanczos', '-q:v', '3', out], (err) => ok(err ? null : out)))).finally(() => making.delete(out)));
+  return making.get(out);
+}
+
+// GET /pge-media/:slug/<path>.png → a rendered image (?download=1 to save it, ?thumb=1 for a small copy; ?v= means it's safe to cache).
 // GET /pge-media/:slug/finals.zip[?format=<name>] → every final PNG (or one format's) in one zip.
 export async function pgeMedia(req, res, path, { root, send, validSlug }) {
   const z = path.match(/^\/pge-media\/([^/]+)\/finals\.zip$/);
@@ -124,8 +142,17 @@ export async function pgeMedia(req, res, path, { root, send, validSlug }) {
   try { slug = m && decodeURIComponent(m[1]); rel = m && decodeURIComponent(m[2]); } catch {}
   const file = slug && validSlug(slug) ? mediaPath(root, slug, rel) : null;
   if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) return send(res, 404, 'Not found', 'text/plain');
-  const headers = { 'content-type': 'image/png', 'content-length': statSync(file).size, 'cache-control': 'no-cache' };
-  if (new URL(req.url, 'http://x').searchParams.has('download')) headers['content-disposition'] = `attachment; filename="${rel.split('/').pop()}"`;
+  const q = new URL(req.url, 'http://x').searchParams, cache = q.has('v') ? 'max-age=86400' : 'no-cache';
+  if (q.has('thumb')) {
+    const small = await thumbOf(file);
+    if (small) {
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': statSync(small).size, 'cache-control': cache });
+      if (req.method === 'HEAD') return res.end();
+      return createReadStream(small).on('error', () => res.destroy()).pipe(res);
+    }
+  }
+  const headers = { 'content-type': 'image/png', 'content-length': statSync(file).size, 'cache-control': cache };
+  if (q.has('download')) headers['content-disposition'] = `attachment; filename="${rel.split('/').pop()}"`;
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
   createReadStream(file).on('error', () => res.destroy()).pipe(res);

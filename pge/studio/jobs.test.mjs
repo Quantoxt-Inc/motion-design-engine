@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { refs, runGuard, scaffold, gates, planFile, approvePlan, revokePlan, mediaPath, briefs, jobs, jobSettings, images, finalFiles, attention } from './jobs.mjs';
+import { refs, runGuard, scaffold, gates, planFile, approvePlan, revokePlan, mediaPath, briefs, jobs, jobSettings, images, finalFiles, attention, reviseJob, recheckJob } from './jobs.mjs';
+import { addNote } from '../../studio/edits.mjs';
 import { fingerprint } from '../lib/gate.mjs';
 
 const PGE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,3 +161,31 @@ test('runGuard: fresh job runs, started job asks, delivered job asks and is back
   assert.deepEqual((await images(r, 'x')).final, ['final/x-portrait-01-2160x2700.png'], 'the backup is not listed as finals');
   rmSync(r, { recursive: true, force: true });
 });
+
+test('revisions: a delivered job is backed up first and changed in place; content.json re-opens the checks', async () => {
+  const r = root();
+  writeFileSync(join(r, 'pge', 'briefs', 'j.md'), brief('J'));
+  await scaffold(r, 'j');
+  const dir = join(r, 'pge', 'jobs', 'j'), revise = reviseJob(r), recheck = recheckJob(r);
+  assert.equal(revise('j').status, 400);
+  addNote(dir, { where: { panel: 2 }, text: 'bigger' }, { panels: 3 }, { kind: 'image', rel: 'pge/jobs/j' });
+  let plan = revise('j');
+  assert.equal(plan.prompt, 'follow pge/jobs/j/docs/revisions.md');
+  assert.equal(plan.before, undefined, 'nothing delivered: nothing to back up');
+  assert.equal(recheck('j').before, undefined);
+  assert.match(readFileSync(join(dir, 'docs', 'revisions.md'), 'utf8'), /### n1 · at panel 2\nbigger/);
+  mkdirSync(join(dir, 'out', 'final'), { recursive: true });
+  writeFileSync(join(dir, 'out', 'final', 'j-a-01-1x1.png'), 'png');
+  plan = revise('j');
+  assert.match(plan.note, /backed up in out\/backup-/);
+  plan.before();
+  const kept = readdirSync(join(dir, 'out')).find((f) => f.startsWith('backup-'));
+  assert.ok(existsSync(join(dir, 'out', kept, 'final', 'j-a-01-1x1.png')));
+  assert.equal(typeof recheck('j').before, 'function', 'an edit that re-renders finals backs them up too');
+  // The fingerprint covers content.json.
+  const a = fingerprint(dir);
+  writeFileSync(join(dir, 'content.json'), '{"text":{"hook":"New"}}');
+  assert.notEqual(fingerprint(dir), a);
+  rmSync(r, { recursive: true, force: true });
+});
+

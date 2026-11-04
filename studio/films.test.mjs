@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeResult } from '../lib/gate.mjs';
-import { scaffold, gates, shotlist, approveShotlist, revokeShotlist, approvePrimary, revokePrimary, films, briefDrift, syncBrief, attention, makeVersion, splitVersion, versions } from './films.mjs';
+import { scaffold, gates, shotlist, approveShotlist, revokeShotlist, approvePrimary, revokePrimary, films, briefDrift, syncBrief, attention, makeVersion, splitVersion, versions, makeRevision, reviseFilm, recheckFilm, filmLocked, revisionSource } from './films.mjs';
+import { addNote, readContent } from './edits.mjs';
 import { execFileSync } from 'node:child_process';
 import { parse, serialize } from './brief.mjs';
 
@@ -230,3 +231,51 @@ test('a delivered film is never synced: its brief change makes v2, seeded from v
   assert.equal((await makeVersion(root, 'acme')).status, 409, 'v3 waits until v2 is delivered');
   rmSync(v2, { recursive: true });
 });
+
+test('revisions: notes work on a film in production; a delivered one is copied, never touched', async () => {
+  writeFileSync(join(root, '_raw', 'rev.md'), serialize(model, { checks: { [opt('Duration', /^20s/)]: true, [opt('Formats', /^9:16/)]: true, [opt('Formats', /^1:1/)]: true }, inputs: { [model.head.title.line]: ['Rev'] } }));
+  await scaffold(root, 'rev');
+  const dir = join(root, 'brands', 'rev'), revise = reviseFilm(root), recheck = recheckFilm(root);
+  assert.equal(readContent(dir).status, 200, 'a new film starts with a content.json');
+
+  assert.equal(revise('rev').status, 400, 'nothing to send yet');
+  addNote(dir, { where: { t: 3 }, text: 'late' }, { dur: 20 }, { kind: 'film', rel: 'brands/rev' });
+  assert.deepEqual(revise('rev'), { target: 'docs/revisions.md', prompt: 'follow brands/rev/docs/revisions.md' });
+  assert.equal(await revisionSource(root, 'rev'), null, 'nothing rendered yet');
+  writeFileSync(join(dir, 'out', 'animatic.mp4'), 'x');
+  assert.equal((await revisionSource(root, 'rev')).file, 'animatic.mp4');
+
+  // The re-check stops at the primary until the human's OK. Then the rest, then delivery.
+  const before = recheck('rev').line, primary = JSON.parse(readFileSync(join(dir, 'film.json'), 'utf8')).formats[0].name;
+  assert.match(before, /^node check\.mjs --dir brands\/rev && node render-parallel\.mjs --dir brands\/rev --scan && node holds\.mjs --dir brands\/rev && /);
+  assert.ok(before.endsWith(`--all-formats --formats ${primary}`));
+  assert.doesNotMatch(before, /finalize/);
+
+  assert.equal((await makeRevision(root, 'rev')).status, 409, 'not delivered: notes go on the film itself');
+  // Deliver it: audio and a render in out/, a final, an approved shotlist and a primary OK.
+  for (const f of ['music.wav', 'silent_x.mp4', 'rev-vertical-1080x1920.mp4']) writeFileSync(join(dir, 'out', f), f);
+  writeFileSync(join(dir, 'index.html'), '<!-- the film -->');
+  writeFileSync(join(dir, 'docs', 'shotlist.md'), '# shots');
+  await approveShotlist(root, 'rev', (await shotlist(root, 'rev')).sha256);
+  const stampBefore = readFileSync(join(dir, 'docs', 'approvals.json'), 'utf8');
+  assert.equal(revise('rev').status, 409);
+  assert.equal(recheck('rev').status, 409);
+  assert.ok(filmLocked(root, 'rev'));
+
+  const r = await makeRevision(root, 'rev');
+  assert.deepEqual([r.status, r.slug, r.version, r.previous], [201, 'rev-v2', 2, 'rev']);
+  const next = join(root, 'brands', 'rev-v2');
+  assert.equal(readFileSync(join(next, 'index.html'), 'utf8'), '<!-- the film -->', 'the code comes along');
+  assert.ok(existsSync(join(next, 'out', 'music.wav')), 'so does the sound');
+  assert.ok(!existsSync(join(next, 'out', 'silent_x.mp4')) && !existsSync(join(next, 'out', 'rev-vertical-1080x1920.mp4')), 'renders stay behind');
+  assert.ok(!existsSync(join(next, 'docs', 'revisions.json')), 'old notes stay behind');
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(next, 'docs', 'approvals.json'), 'utf8'))), ['shotlist']);
+  assert.equal((await shotlist(root, 'rev-v2')).current, true, 'same shotlist, same OK');
+  assert.equal(filmLocked(root, 'rev-v2'), null);
+  const src = await revisionSource(root, 'rev-v2');
+  assert.deepEqual([src.slug, src.file], ['rev', 'rev-vertical-1080x1920.mp4'], 'nothing rendered yet: you watch the film it came from');
+  assert.equal(readFileSync(join(dir, 'docs', 'approvals.json'), 'utf8'), stampBefore, 'the delivered film is untouched');
+  assert.equal((await makeRevision(root, 'rev')).status, 409, 'only the newest version');
+  assert.equal(recheck('rev-v2').line.startsWith('node check.mjs --dir brands/rev-v2'), true);
+});
+
