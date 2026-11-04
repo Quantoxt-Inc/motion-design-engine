@@ -1,12 +1,12 @@
 // Check results for an image job, tied to the job's code. out/check.json carries the fingerprint of
-// index.html + job.json; editing either makes the result stale, and the final render refuses to run.
+// index.html + job.json + content.json; editing either makes the result stale, and the final render refuses to run.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function fingerprint(dir) {
   const h = createHash('sha256');
-  for (const f of ['index.html', 'job.json']) h.update(existsSync(join(dir, f)) ? readFileSync(join(dir, f)) : '');
+  for (const f of ['index.html', 'job.json', 'content.json']) h.update(existsSync(join(dir, f)) ? readFileSync(join(dir, f)) : '');
   return h.digest('hex').slice(0, 16);
 }
 

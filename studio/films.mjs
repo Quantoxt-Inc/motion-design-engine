@@ -1,13 +1,14 @@
 // Server-side film helpers: scaffold brands/<slug>/ from the template, and read gate
 // status from the files the pipeline produces. Pure file checks, no state of its own.
-import { cp, readFile, writeFile, readdir, stat, rm } from 'node:fs/promises';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { cp, readFile, writeFile, readdir, stat, rm, mkdir } from 'node:fs/promises';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { parse, readBack, filmSettings } from './brief.mjs';
 import { finals, finalPattern } from './library.mjs';
-import { CHECKS, readResult, primaryReview, fingerprint } from '../lib/gate.mjs';
+import { CHECKS, readResult, primaryReview, primaryFormat, fingerprint, stampOf } from '../lib/gate.mjs';
 import { createRefs } from './refs.mjs';
+import { openNotes, writeNotesMd } from './edits.mjs';
 
 const mtime = async (p) => { try { return (await stat(p)).mtime.toISOString(); } catch { return null; } };
 // Every file under dir, subfolders included (assets usually live in assets/fonts/, assets/logo/…).
@@ -385,4 +386,87 @@ export function runGuard(root) {
       note: 'This film already has work in it: read docs/ and out/ first and continue from the first unfinished gate. Don’t redo finished gates.',
     };
   };
+}
+
+// ── Revision notes (studio/edits.mjs) ──
+const hasFinal = (root, slug) => {
+  try { return readdirSync(join(root, 'brands', slug, 'out')).some((f) => finalPattern(slug).test(f)); } catch { return false; }
+};
+export const filmLocked = (root, slug) => (hasFinal(root, slug) ? 'This film is delivered, so it stays as it is. Make a revision version and change that.' : null);
+
+// What to watch while writing notes: this film's render or animatic, or the film a revision version was copied from.
+export async function revisionSource(root, slug) {
+  const dir = join(root, 'brands', slug), masters = await finals(root, slug);
+  const own = (f) => ({ slug, file: f, stamp: stampOf(join(dir, 'out', f)) });
+  if (masters.length) return own(masters[0].file);
+  const prim = primaryFormat(dir).file;
+  if (existsSync(join(dir, 'out', prim))) return own(prim);
+  if (existsSync(join(dir, 'out', 'animatic.mp4'))) return own('animatic.mp4');
+  const { base, version } = splitVersion(root, slug);
+  const earlier = (await versions(root, base)).filter((v) => v.version < version).at(-1);
+  if (earlier) { const m = await finals(root, earlier.slug); if (m.length) return { slug: earlier.slug, file: m[0].file, stamp: null }; }
+  return null;
+}
+
+export function reviseFilm(root) {
+  return (slug) => {
+    const dir = join(root, 'brands', slug), why = filmLocked(root, slug);
+    if (why) return { status: 409, error: why };
+    if (!openNotes(dir).length) return { status: 400, error: 'There are no open notes to send.' };
+    writeNotesMd(dir, { kind: 'film', rel: `brands/${slug}` });
+    return { target: 'docs/revisions.md', prompt: `follow brands/${slug}/docs/revisions.md` };
+  };
+}
+
+// The run after an edit in the studio, with no agent. Before the human's OK on the primary render: checks and the primary.
+// After it: the other formats and the delivery files. Stops at the first failure.
+export function recheckFilm(root) {
+  return (slug) => {
+    const why = filmLocked(root, slug);
+    if (why) return { status: 409, error: why };
+    const dir = join(root, 'brands', slug), at = `--dir brands/${slug}`;
+    const review = primaryReview(dir), primary = review.primary.name;
+    let film = {};
+    try { film = JSON.parse(readFileSync(join(dir, 'film.json'), 'utf8')); } catch {}
+    const names = (film.formats ?? []).map((f) => f.name);
+    if ([...names].some((n) => !/^[a-z0-9-]+$/.test(n))) return { status: 400, error: 'film.json has a format name the studio won’t put in a command.' };
+    if (review.state === 'approved') {
+      const rest = names.filter((n) => n !== primary);
+      return { line: [
+        ...(rest.length ? [`node render-parallel.mjs ${at} --all-formats --formats ${rest.join(',')}`] : []),
+        `node finalize.mjs ${at} --all-formats`, `node shots.mjs contact ${at}`,
+        `node shots.mjs at 1 ${at}`, `cp brands/${slug}/out/at_1.00.png brands/${slug}/out/poster.png`,   // the Library's own default cover: the frame at 1s
+      ].join(' && ') };
+    }
+    return { line: [`node check.mjs ${at}`, `node render-parallel.mjs ${at} --scan`, `node holds.mjs ${at}`,
+      primary ? `node render-parallel.mjs ${at} --all-formats --formats ${primary}` : `node render-parallel.mjs ${at}`].join(' && ') };
+  };
+}
+
+// A delivered film with notes on it: the next version starts as a copy of it (code, assets, shotlist and its OK), so the agent
+// changes one thing instead of remaking the film. Renders stay behind; the audio sources come along, so the sound doesn't change.
+const KEEP_AUDIO = new Set(['music.wav', 'sfx.wav', 'mix.wav', 'premix.wav']);
+export async function makeRevision(root, slug) {
+  const { base } = splitVersion(root, slug);
+  const all = await versions(root, base);
+  if (!all.length) return { status: 404, error: `brands/${base}/ doesn't exist.` };
+  const prev = all.at(-1);
+  if (prev.slug !== slug) return { status: 409, error: `${prev.slug} is the newest version. Revise that one.`, latest: prev.slug };
+  if (!hasFinal(root, slug)) return { status: 409, error: 'This film isn’t delivered yet: add the notes to it directly.', latest: slug };
+  const version = prev.version + 1, next = versionSlug(base, version);
+  const src = join(root, 'brands', slug), dest = join(root, 'brands', next);
+  if (existsSync(dest)) return { status: 409, error: `brands/${next}/ already exists.`, latest: next };
+  const skip = (rel) => rel === 'out' || rel.startsWith('out/') || /^docs\/(revisions|previous-version|approvals)/.test(rel);
+  await cp(src, dest, { recursive: true, errorOnExist: true, force: false, filter: (from) => !skip(relative(src, from)) });
+  await mkdir(join(dest, 'out'), { recursive: true });
+  for (const f of KEEP_AUDIO) if (existsSync(join(src, 'out', f))) await cp(join(src, 'out', f), join(dest, 'out', f));
+  const ok = (await readApprovals(src)).shotlist;   // the same shotlist, so the same OK; the render's OK starts over
+  if (ok) await writeFile(join(dest, 'docs', 'approvals.json'), JSON.stringify({ shotlist: ok }, null, 2) + '\n');
+  await writeFile(join(dest, 'docs', 'previous-version.md'), `# v${version} of ${base}: a revision
+
+This film is a copy of **brands/${slug}/** (v${prev.version}, delivered; read it, never write to it), made to apply the notes in
+\`docs/revisions.md\`. The code, assets, shotlist, review log and audio sources are v${prev.version}'s. Change what the notes ask and nothing else.
+Finals are named \`${next}-<format>-<W>x<H>.mp4\`.
+`);
+  return { status: 201, path: `brands/${next}/`, slug: next, version, previous: slug };
 }

@@ -6,21 +6,21 @@
 //   getSlug = the saved brief's name (null until the brief is saved once)
 
 const STYLE = `
-.refs-drop { margin-top: 14px; padding: 28px 20px; border: 2px dashed var(--rule); border-radius: 4px; text-align: center; color: var(--soft); cursor: pointer; }
+.refs-drop { margin-top: 12px; padding: 24px 20px; border: 1px dashed var(--line-hover); border-radius: 8px; transition: border-color 0.15s, background-color 0.15s, color 0.15s; text-align: center; color: var(--soft); cursor: pointer; }
 .refs-drop b { color: var(--ink); }
-.refs-drop:hover, .refs-drop:focus-visible, .refs-drop.over { border-color: var(--accent); color: var(--ink); outline: none; }
+.refs-drop:hover, .refs-drop:focus-visible, .refs-drop.over { border-color: var(--ink); color: var(--ink); background: var(--sheet); outline: none; }
 .refs-drop.off { cursor: not-allowed; opacity: 0.6; }
 .refs-status { color: var(--soft); min-height: 1.4em; }
 .refs-list { list-style: none; margin: 8px 0 0; padding: 0; counter-reset: ref; }
 .refs-list > li { counter-increment: ref; display: grid; grid-template-columns: 2.2em 168px minmax(0, 1fr); gap: 6px 16px; padding: 16px 0; border-top: 1px solid var(--rule); }
 .refs-list > li::before { content: counter(ref); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--soft); }
 .refs-list .shot { display: block; width: 168px; }
-.refs-list .shot img { display: block; width: 100%; max-height: 168px; object-fit: contain; background: var(--strip); border: 1px solid var(--rule); }
+.refs-list .shot img { display: block; width: 100%; max-height: 168px; object-fit: contain; background: var(--well); border-radius: 4px; }
 .refs-list .file { font-weight: 600; overflow-wrap: anywhere; }
 .refs-list .meta { color: var(--soft); font-size: 0.85rem; }
 .refs-list label { display: block; margin-top: 10px; font-size: 0.9rem; }
-.refs-list textarea { display: block; width: 100%; box-sizing: border-box; min-height: 4.2em; margin-top: 4px; font: inherit; font-size: 0.95rem; padding: 8px 10px; border: 1.5px solid var(--rule); border-radius: 4px; background: var(--sheet); color: var(--ink); resize: vertical; }
-.refs-list textarea:focus { border-color: var(--accent); outline: none; }
+.refs-list textarea { display: block; width: 100%; box-sizing: border-box; min-height: 4.2em; margin-top: 4px; font: inherit; font-size: 0.95rem; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--field); color: var(--ink); resize: vertical; }
+.refs-list textarea:focus { border-color: var(--ink); outline: none; }
 .refs-list .row-foot { display: flex; gap: 12px; align-items: center; margin-top: 6px; font-size: 0.85rem; color: var(--soft); }
 .refs-list .row-foot .saved-err { color: var(--danger); }
 .refs-list .x { padding: 1px 8px; font-size: 0.8rem; margin-left: auto; }

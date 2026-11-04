@@ -14,7 +14,8 @@
 //   POST /api/films/:slug/shotlist/revoke   withdraw the approval
 //   POST /api/films/:slug/primary/approve   { stamp } of the primary render you watched → docs/approvals.json
 //   POST /api/films/:slug/primary/revoke    withdraw it (the renderer blocks the other formats again)
-//   POST   /api/films/:slug/terminal  { runner, command?, cols, rows } or { resume } → start, resume, or reattach
+//   POST   /api/films/:slug/terminal  { runner, command?, cols, rows } or { resume } → start, resume, or reattach;
+//                                     { revision: true } → work through the notes; { recheck: true } → checks and render, no agent
 //   GET    /api/films/:slug/terminal  session status + recent output
 //   DELETE /api/films/:slug/terminal  kill the session
 //   GET  /api/dashboard      needs you (shotlist and primary-render OKs, edited briefs, failed agents) · running agents · recent films
@@ -23,7 +24,9 @@
 //                                       (~/.claude/projects), others from terminal.log (escape codes stripped)
 //   GET  /api/films/:slug/terminal/history  this film's agent sessions, newest first (the run page's Resume)
 //   POST /api/films/:slug/brief/sync    copy the edited brief into a film in production (409 once delivered)
-//   POST /api/films/:slug/version       delivered film + changed brief → brands/<brand>-vN/, seeded from the last version
+//   POST /api/films/:slug/version       delivered film + changed brief → brands/<brand>-vN/, seeded from the last version;
+//                                       { revise: true } → a copy of the delivered film, to apply revision notes to
+//   GET|POST /api/films/:slug/revisions, DELETE …/revisions/:id, GET|PUT …/content  revision notes and content.json (studio/edits.mjs)
 //   GET  /api/library        brands with finished films (out/<slug>-<format>-<W>x<H>.mp4)
 //   GET  /api/library/:slug  one brand's finished films with size, duration, fps
 //   GET  /media/:slug/:file  a final, poster.png, contact.png, animatic.mp4 or a silent_*.mp4 render from brands/<slug>/out/ (Range for seeking; ?download=1 to save)
@@ -44,13 +47,14 @@ import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
 import { SLUG, briefTitle } from './studio/brief.mjs';
 import { scaffold, gates, shotlist, approveShotlist, revokeShotlist, approvePrimary, revokePrimary, films, briefDrift, syncBrief, attention,
-  makeVersion, versionInfo, versions, splitVersion, refs, runGuard } from './studio/films.mjs';
+  makeVersion, versionInfo, versions, splitVersion, refs, runGuard, makeRevision, reviseFilm, recheckFilm, filmLocked, revisionSource } from './studio/films.mjs';
+import { editsRoute } from './studio/edits.mjs';
 import { refsRoute } from './studio/refs.mjs';
 import { createTerminals } from './studio/terminal.mjs';
 import { library, brand, mediaFile } from './studio/library.mjs';
 import { filmTranscript } from './studio/transcript.mjs';
 import { pgeApi, pgeMedia } from './pge/studio/api.mjs';
-import { attention as pgeAttention, runGuard as pgeRunGuard } from './pge/studio/jobs.mjs';
+import { attention as pgeAttention, runGuard as pgeRunGuard, reviseJob, recheckJob } from './pge/studio/jobs.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const RAW = join(ROOT, '_raw'), TEMPLATE = join(RAW, 'brief-template.md'), UI = join(ROOT, 'studio');
@@ -60,7 +64,7 @@ const MAX_BODY = 256 * 1024;
 const argv = process.argv.slice(2);
 const PORT = Number(argv[argv.indexOf('--port') + 1]) || 4321;
 // Only the UI files are served; nothing else in studio/ (tests, notes) is reachable.
-const PUBLIC = { 'index.html': 'text/html; charset=utf-8', 'app.mjs': 'text/javascript', 'brief.mjs': 'text/javascript', 'md.mjs': 'text/javascript', 'refs-panel.mjs': 'text/javascript',
+const PUBLIC = { 'index.html': 'text/html; charset=utf-8', 'app.mjs': 'text/javascript', 'brief.mjs': 'text/javascript', 'md.mjs': 'text/javascript', 'refs-panel.mjs': 'text/javascript', 'edit-panels.mjs': 'text/javascript',
   'fonts/bricolage-latin.woff2': 'font/woff2', 'fonts/bricolage-latin-ext.woff2': 'font/woff2' };
 // The Images section's view lives with the image engine.
 const PGE_VIEW = join(ROOT, 'pge', 'studio', 'view.mjs');
@@ -75,8 +79,8 @@ const VENDOR = {
 let terminals = null, pgeTerminals = null, ptyError = null;
 try {
   const { spawn: ptySpawn } = createRequire(import.meta.url)('node-pty');
-  terminals = createTerminals({ root: ROOT, spawn: ptySpawn, guard: runGuard(ROOT) });
-  pgeTerminals = createTerminals({ root: ROOT, spawn: ptySpawn, base: 'pge/jobs', guard: pgeRunGuard(ROOT) });   // image jobs
+  terminals = createTerminals({ root: ROOT, spawn: ptySpawn, guard: runGuard(ROOT), revise: reviseFilm(ROOT), recheck: recheckFilm(ROOT) });
+  pgeTerminals = createTerminals({ root: ROOT, spawn: ptySpawn, base: 'pge/jobs', guard: pgeRunGuard(ROOT), revise: reviseJob(ROOT), recheck: recheckJob(ROOT) });   // image jobs
 } catch (err) {
   ptyError = 'The terminal needs node-pty built: run `npm install-scripts approve node-pty && npm rebuild node-pty`, then restart the studio.';
   console.warn(`terminal disabled: ${err.message.split('\n')[0]}`);
@@ -166,6 +170,18 @@ async function api(req, res, path) {
     if (origin && !sameOrigin(origin)) return send(res, 403, { error: 'Cross-origin request refused.' });
   }
 
+  const edit = path.match(/^\/api\/films\/([^/]+)\/(revisions(?:\/[^/]+)?|content)$/);
+  if (edit) {
+    let slug = null;
+    try { slug = decodeURIComponent(edit[1]); } catch {}
+    if (!validSlug(slug)) return send(res, 400, { error: 'Invalid name.' });
+    const handled = await editsRoute(req, res, { dir: join(ROOT, 'brands', slug), sub: edit[2], send, readBody, sameOrigin, info: { kind: 'film', rel: `brands/${slug}` },
+      locked: async () => filmLocked(ROOT, slug),
+      limits: async () => { const f = JSON.parse(await readFile(join(ROOT, 'brands', slug, 'film.json'), 'utf8')); return { dur: f.dur, bpm: f.bpm }; },
+      extra: async () => ({ source: await revisionSource(ROOT, slug), delivered: !!filmLocked(ROOT, slug) }) });
+    return handled === false ? send(res, 404, { error: 'Unknown endpoint.' }) : undefined;
+  }
+
   const sub = path.match(/^\/api\/films\/([^/]+)\/(terminal\/log|terminal\/history|brief\/sync|version)$/);
   if (sub) {
     const slug = decodeURIComponent(sub[1]);
@@ -180,7 +196,9 @@ async function api(req, res, path) {
     }
     if (sub[2] === 'terminal/history' && req.method === 'GET') return send(res, 200, { history: history(slug) });
     if (sub[2] === 'version' && req.method === 'POST') {
-      const r = await makeVersion(ROOT, slug);
+      let body = {};
+      try { body = JSON.parse((await readBody(req)) || '{}'); } catch { return send(res, 400, { error: 'Request body must be JSON.' }); }
+      const r = body.revise === true ? await makeRevision(ROOT, slug) : await makeVersion(ROOT, slug);
       if (r.status === 201) console.log(`made ${r.path} (v${r.version}, from brands/${r.previous}/)`);
       return send(res, r.status, r);
     }

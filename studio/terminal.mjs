@@ -28,6 +28,7 @@ export const LOG_CAP = 1024 * 1024;        // terminal.log: past this, the oldes
 export const SCROLLBACK = 256 * 1024;      // in-memory replay for a reattaching browser
 export const RUNNERS = ['claude', 'opencode', 'custom'];
 export const HISTORY_CAP = 50;
+export const ENTER_AFTER = 150;
 const RESUMABLE = new Set(['claude', 'opencode']);              // agent-sessions.json keeps the newest 50 per film
 // If the studio was started from inside a Claude Code session, these mark that session
 // (and carry its messaging token). An agent spawned here is its own session, so drop them.
@@ -46,8 +47,9 @@ export const CLAUDE_EFFORT = 'medium';
 // read because agents run from the factory root). OpenCode 2 ignores OPENCODE_CONFIG/_CONTENT, so it can't be per-session.
 // base: the folder jobs live in ('brands' for films, 'pge/jobs' for image jobs).
 // note: one more sentence for the agent (e.g. "this job already has work in it"), appended to the prompt.
-export function command(runner, slug, custom, { agentSession, resume, base = 'brands', note } = {}) {
-  const brief = `${base}/${slug}/docs/brief.md`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, effort = ['--effort', CLAUDE_EFFORT];
+// target: the file to follow, under the job (default docs/brief.md; a revision run follows docs/revisions.md).
+export function command(runner, slug, custom, { agentSession, resume, base = 'brands', note, target = 'docs/brief.md' } = {}) {
+  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, effort = ['--effort', CLAUDE_EFFORT];
   if (runner === 'claude' && resume) return { file: 'claude', args: ['--resume', resume, ...effort], label: `claude --resume ${resume} --effort ${CLAUDE_EFFORT}` };
   if (runner === 'claude') return { file: 'claude', args: ['--session-id', agentSession, '--name', slug, ...effort, prompt], label: `claude --effort ${CLAUDE_EFFORT} "${prompt}"` };
   if (runner === 'opencode' && resume) return { file: 'opencode', args: ['--session', resume], label: `opencode --session ${resume}` };
@@ -79,7 +81,10 @@ export function appendLog(file, data, cap = LOG_CAP) {
 // guard(slug, history) → null, or { message, note?, block?, before?() } for a job that already has work in it: a fresh
 // run (not Resume) is refused with `message` until the request says { confirm: true }, or always when `block`.
 // before() runs just before the agent starts (a backup); note is added to the agent's prompt.
-export function createTerminals({ root, spawn, base = 'brands', guard = () => null, logCap = LOG_CAP, scrollback = SCROLLBACK, opencode = opencodeCli, watchEvery = WATCH_EVERY, watchFor = WATCH_FOR }) {
+// revise(slug) → { target, prompt, note?, before? } or { status, error }: a { revision: true } request works through the job's
+// revision notes. It goes into the session already running if there is one, since an agent waiting for an OK is the usual case.
+// recheck(slug) → { line } or { status, error }: a { recheck: true } request runs the job's checks and render, no agent.
+export function createTerminals({ root, spawn, base = 'brands', guard = () => null, revise = () => ({ status: 400, error: 'Revisions aren’t set up here.' }), recheck: recheckFn = () => ({ status: 400, error: 'Not set up here.' }), logCap = LOG_CAP, scrollback = SCROLLBACK, opencode = opencodeCli, watchEvery = WATCH_EVERY, watchFor = WATCH_FOR }) {
   const sessions = new Map();   // slug → session (kept after exit, for status + replay)
 
   const status = (s) => s && {
@@ -107,13 +112,35 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
     }));
   }
 
-  function start(slug, { runner, command: custom, resume, confirm, cols = 100, rows = 30 } = {}) {
+  function start(slug, { runner, command: custom, resume, confirm, revision, recheck, cols = 100, rows = 30 } = {}) {
     const dir = join(root, base, slug);
     if (!existsSync(dir)) return { status: 404, error: `${base}/${slug}/ doesn't exist.` };
-    const live = sessions.get(slug);
-    if (live && live.exitCode === null) return { status: 200, reattached: true, session: status(live) };
+    const live = sessions.get(slug), running = live && live.exitCode === null;
+    const plan = revision ? revise(slug) : recheck ? recheckFn(slug) : null;
+    if (plan?.error) return { status: plan.status ?? 409, error: plan.error };
+    if (running && recheck) return { status: 409, error: 'Something is running on this job. Wait for it, or stop it first.' };
+    if (running && revision) {
+      if (!RESUMABLE.has(live.runner)) return { status: 409, error: 'A custom command is running on this job. Wait for it, or stop it first.' };
+      try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
+      // Text, then Enter a moment later: sent together, a terminal app can read the Enter as part of a paste.
+      live.pty.write(plan.prompt);
+      const t = setTimeout(() => { if (live.exitCode === null) live.pty.write('\r'); }, ENTER_AFTER);
+      t.unref?.();
+      return { status: 200, sent: true, session: status(live) };
+    }
+    if (running) return { status: 200, reattached: true, session: status(live) };
     let agentSession = null, resumedFrom = null, cmd;
-    if (resume) {
+    if (recheck) {
+      runner = 'custom';
+      cmd = { file: 'bash', args: ['-lc', plan.line], label: plan.line };
+      try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
+    } else if (revision) {
+      if (!RUNNERS.includes(runner)) return { status: 400, error: 'Pick Claude, OpenCode or a custom command.' };
+      if (runner === 'custom' && !(typeof custom === 'string' && custom.trim())) return { status: 400, error: 'Type the custom command to run.' };
+      if (runner === 'claude') agentSession = randomUUID();
+      cmd = command(runner, slug, custom, { agentSession, base, target: plan.target, note: plan.note });
+      try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
+    } else if (resume) {
       // Resume continues the same Claude conversation (same session id), as a new studio session.
       const prev = readHistory(slug).find((e) => e.id === resume);
       if (!prev) return { status: 404, error: 'That session isn’t in this film’s history.' };

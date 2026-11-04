@@ -21,6 +21,10 @@ approve the story plan when the agent asks, then wait for the finals and the pho
   finals and docs are backed up to `out/backup-<time>/` before the new agent starts.
 - **Downloading:** **Download all (zip)** on the job page or the Images list, or one zip per format.
 
+### Changing one thing
+On the job page: **Revision notes** pin a note to a panel and send them to the agent, which changes only those panels and proves the others didn't move (`node revise.mjs`).
+**Words, colours and timing** edits `content.json` with no agent; **Run the checks and render** backs up the finals and re-renders. **Ask for changes** sits under the story plan.
+
 ## Use it by hand
 ```
 node pge/render.mjs --dir pge/jobs/<job> --draft     # drafts + out/draft/contact_<format>.png

@@ -36,3 +36,6 @@ pge/briefs/*
 !pge/briefs/.gitkeep
 pge/_template/out/*
 !pge/_template/out/.gitkeep
+
+# The recipe gallery's working files (its sheet.png is committed).
+docs/recipes/out/

@@ -1,0 +1,20 @@
+{
+  "text": {
+    "title": "TITLE",
+    "chip": "coins",
+    "button": "Unlock",
+    "buttonDone": "Unlocked",
+    "hero": "Unlocked.",
+    "heroSub": "chapter 2 is yours"
+  },
+  "color": {
+    "bg": "#141413",
+    "ink": "#F0EEE6",
+    "accent": "#D97757",
+    "card": "#1F1E1C",
+    "hair": "#3A3935"
+  },
+  "time": {
+    "unlockClick": 5.4
+  }
+}

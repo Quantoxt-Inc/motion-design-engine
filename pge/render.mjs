@@ -2,7 +2,7 @@
 // node pge/render.mjs --dir pge/jobs/<name> [--draft] [--format <name>|all (default all)] [--panel N]
 //   --draft   out/draft/<format>/NN-<panel>.png + out/draft/contact_<format>.png. No gate: use it while working.
 //   (final)   out/final/<job>-<format>-NN-<W>x<H>.png + out/contact_<format>.png (+ out/contact.png for the
-//             primary format, job.json formats[0]). Refused until pge/check.mjs passed on the current code.
+//             primary format, job.json formats[0]). Refused until pge/check.mjs passed on the current code and content.
 //             Finals render at 2× the format size (job.json "scale", 1–3): a 1080-wide PNG is shown 1.5–3× larger on
 //             laptops, phones and the studio viewer, and that upscale reads as soft. W×H in the name is the real size.
 //   --panel N render only panel N (1-based); never counts as a final set.
@@ -24,7 +24,7 @@ if (![1, 2, 3].includes(scale)) fail(`job.json "scale" must be 1, 2 or 3 (got ${
 
 if (!draft) {
   const r = readResult(dir);
-  if (r.state !== 'passed') fail(`Final render refused: checks ${r.state === 'stale' ? 'are stale (index.html or job.json changed since they ran)' : r.state}.\n`
+  if (r.state !== 'passed') fail(`Final render refused: checks ${r.state === 'stale' ? 'are stale (index.html, job.json or content.json changed since they ran)' : r.state}.\n`
     + `Run: node pge/check.mjs --dir ${opt('dir')}   (or render a --draft)`, 1);
 }
 

@@ -7,6 +7,7 @@ worked with `--dir`. Standing rule: update this file after every factory upgrade
 ```
 MOTION DESIGN/
   README.md                 # for a new person: requirements, setup, how to use
+  PRODUCT.md, DESIGN.md     # the studio UI's users and its look: read before changing studio/index.html
   .gitignore                # brands/* (except _template) and _raw/* (except the template) stay out of git
   AGENTS.md                 # studio rules: render contract, look, motion, sound, gates
   lib/
@@ -18,12 +19,15 @@ MOTION DESIGN/
     texture.js              # grain (seeded tiles, pure in t) + vignette for flat colour
     transitions.js          # flood / drain / wipe / blinds / dissolve / coverRadius / fitText: an object becomes the next scene
     layout.js               # named anchors through the canvas transform, prepare/at, wrap + spans, frameExtents (bleed)
+    recipes.js              # scene recipes from our films: maskedLine, typeOn, floodWord, typeWall, riffle, statFill, shrinkInto (gallery: docs/recipes/)
+    device.js               # real 3D phone/tablet/laptop with a screenshot on it (Three.js → the film's canvas); pure, holds free
     cursor.js               # cursorAt(): cursor driven by anchors, lands early and at rest; ring() + ripple()
     type.js                 # odometer with carry, drawOdometer, swapText (one spring, one clip)
     checks.mjs              # geometry + choreo-easing rules over anchors (pure; used by check.mjs)
     gate.mjs                # check results + film fingerprint; primary-render review state; what blocks a full render
     package.json            # {"type":"module"}: Node reads lib/*.js as ES modules (tests); browsers ignore it
     *.test.mjs              # holds, layout/cursor/checks, type/hinge (part of `npm test`)
+  revise.mjs                # revision runs: baseline / changed (pixel hashes prove what moved) / done / list, for films and image jobs
   opencode.json             # OpenCode in this folder: film agents' model + variant "high" (Claude's --effort medium is in studio/terminal.mjs)
   package.json              # deps (node-pty, ws, xterm, playwright), `npm run studio`, `npm test`; Node >= 20
   studio.mjs                # web UI server: `npm run studio` → 127.0.0.1:4321. Briefs → _raw/<slug>.md, Start film,
@@ -40,6 +44,8 @@ MOTION DESIGN/
                             # refs.json (upload order, keyed by file name, writes serialized per brief), clips → <name>.frames.png
                             # (ffmpeg, 6–24 frames), job copies in assets/refs/ + refs.md; refsRoute = the HTTP side
     refs-panel.mjs          # the brief form's "Design references" panel: upload, one note per file (saved by name), remove
+    edits.mjs               # changing one thing: revision notes (docs/revisions.json, -done.jsonl, generated revisions.md), content.json, changedWindows, editsRoute
+    edit-panels.mjs         # the job page's "Revision notes" and "Words, colours and timing" panels, and "Ask for changes" under a plan
     md.mjs                  # markdown → HTML (escaped) for the shotlist panel
     transcript.mjs          # readable agent transcript: Claude sessions from ~/.claude/projects/<cwd>/<id>.jsonl, else terminal.log
     brief.mjs               # template ⇄ form model: parse / serialize / readBack / filmSettings (shared with tests)
@@ -49,13 +55,14 @@ MOTION DESIGN/
                             # brief drift + sync (_raw/ → docs/brief.md), "needs you" items for Home,
                             # versions: brands/<brand>-vN/ via makeVersion (seeded from the last version), runGuard
                             # (re-running a film with work asks first; a delivered film is refused),
-                            # design references (_raw/<brand>.refs/ → assets/refs/ of every version not yet delivered)
+                            # design references (_raw/<brand>.refs/ → assets/refs/ of every version not yet delivered),
+                            # revisions: reviseFilm, recheckFilm (no-agent checks + render), makeRevision (delivered → a copy in -vN), revisionSource
     terminal.mjs            # agent sessions: one node-pty PTY per film, scrollback replay,
                             # transcript → brands/<slug>/out/terminal.log (1 MB cap), session history +
                             # resume ids (Claude --session-id, OpenCode found by first message) → out/agent-sessions.json.
                             # Spec: docs/terminal-spec.md
     fonts/                  # Bricolage Grotesque woff2 + OFL (bundled, works offline)
-    *.test.mjs              # `npm test` (76 with lib/ and pge/ tests): parser, reopen, film.json mapping, scaffold, gates, drift/attention,
+    *.test.mjs              # `npm test` (94 with lib/ and pge/ tests): parser, reopen, film.json mapping, scaffold, gates, drift/attention,
                             # terminal sessions + resume (fake PTY / fake OpenCode), library + media allowlist,
                             # Machine checks + Primary render gates (fresh/stale/legacy/skip) (no browser)
   pge/                      # IMAGE ENGINE (stills that tell a story), isolated from the films. Rules: pge/AGENTS.md

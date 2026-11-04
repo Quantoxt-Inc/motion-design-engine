@@ -15,17 +15,20 @@ import { strokeLine } from './lib/hand.js';
 // Draw in design units: 1080 across the short side, origin at the centre. F.EX / F.EY are the half extents
 // of this format, so layouts adapt to every format in job.json.
 const S = await createStill();
+// Words and colours: read from content.json, so the human can change them in the studio with no agent.
+// Add your own keys, named so a human knows what they are. Every word on a panel and every brand colour goes here.
+const C = await fetch('./content.json').then((r) => r.json());
 const DISPLAY = '700 {size}px "Display", Georgia, serif', TEXT = '500 {size}px "Text", system-ui, sans-serif';
-const BG = '#141413', INK = '#F0EEE6', ACCENT = '#D97757';
+const { bg: BG, ink: INK, accent: ACCENT } = C.color;
 
 S.panels([
   { name: 'hook', bg: BG, draw(g, F) {
       // Full-frame type: one word fills the width, with a tiny companion line (big needs small).
       g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = INK;
-      const size = fitText(g, 'Hello.', F.width * 0.84, DISPLAY);
-      S.text(g, 'hero', 'Hello.', 0, size * 0.3, { size });
+      const size = fitText(g, C.text.hook, F.width * 0.84, DISPLAY);
+      S.text(g, 'hero', C.text.hook, 0, size * 0.3, { size });
       g.fillStyle = ACCENT;
-      S.text(g, 'hero.sub', 'one idea per panel', 0, size * 0.3 + 90, { size: 44, font: TEXT });
+      S.text(g, 'hero.sub', C.text.hookSub, 0, size * 0.3 + 90, { size: 44, font: TEXT });
       // The motif: one accent object that recurs in every panel and carries the story. It changes between panels
       // (size, place, state) and is a main element on at least half of them, never the same corner sticker.
       g.fillRect(-60, -size * 0.75, 120, 14);
@@ -33,7 +36,7 @@ S.panels([
   { name: 'turn', bg: ACCENT, draw(g, F, i) {
       // Clean flat colour by default. Texture only if the style guide picks it: grain(g, i, F, { amount: 0.03 }).
       g.fillStyle = BG; g.textAlign = 'left';
-      paragraph(S, g, 'body', 'A carousel reads like a comic: each panel moves the story one step.', -420, -120, 840, { size: 64, font: TEXT });
+      paragraph(S, g, 'body', C.text.turn, -420, -120, 840, { size: 64, font: TEXT });
       strokeLine(g, -420, 140, 200, 140, 1, { color: BG, width: 8 });   // hand-drawn ink, fixed shape
       g.fillRect(F.EX - 360, F.EY - 340, 280, 280);         // the motif again, bigger and somewhere new
   }},

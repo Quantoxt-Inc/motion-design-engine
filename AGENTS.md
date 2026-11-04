@@ -128,6 +128,21 @@
 - You cannot hear the result. Say so and ask a human to listen; "sound sync" here
   is measured, never auditioned.
 
+## Content and revisions
+- Every word on screen and every brand colour lives in the film's `content.json` (`text`, `color`; the template shows how), read at load, named
+  so a human knows what it is (`hero`, `cta`, `bg`). The human edits these in the studio with no agent, and new words re-open the checks.
+  A timing goes in `time` only if moving it can't break anything: a time with a sound on it stays in the code.
+- `docs/revisions.md`: if the prompt points you there, follow it and change nothing but what the notes ask. `node revise.mjs --dir brands/<name> baseline` before
+  the edit and `changed` after prove nothing else moved: it hashes the frames, so an edit to a shared constant shows up. A note you think is wrong: say so.
+
+## Scene recipes
+- `lib/recipes.js` holds moves that already worked here (`maskedLine`, `typeOn`, `floodWord`, `typeWall`, `riffle`, `statFill`, `shrinkInto`). Look at
+  `docs/recipes/sheet.png` before the shotlist. Adapt them: your words, sizes, timing, colours, and mark which you used in the shotlist. The same recipe at the
+  same settings in film after film is how a house style turns into a template. Not every scene needs one.
+- A product on screen can be a real 3D device: `createDevice` from `lib/device.js` (phone, tablet, laptop, your screenshot on it, real light and shadow).
+  It costs about 0.6s per drawn pose on this machine and a hold costs nothing: a turn of a second or two is fine, a device moving for half the film is not.
+  Time a second of it before quoting a render. Flat tilts and hinged cards stay with `lib/project.js`.
+
 ## Design references
 - If `assets/refs/refs.md` exists, read it before the style guide. It lists every image and clip uploaded with the brief,
   in order, each with the client's note on what to take from it. A note applies to its own file only.

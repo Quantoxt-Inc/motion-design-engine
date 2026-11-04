@@ -26,8 +26,8 @@ const named = FILE.match(/_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/);
 const FROM = arg('from', named ? Number(named[1]) : 0);
 const fail = (msg) => { console.error(msg); process.exit(2); };
 if (!existsSync(FILE)) fail(`${FILE} not found. Render it first: node render-parallel.mjs --dir ${sarg('dir', '.')} --scan`);
-const newest = Math.max(...['index.html', 'film.json'].map((f) => (existsSync(join(DIR, f)) ? statSync(join(DIR, f)).mtimeMs : 0)));
-if (statSync(FILE).mtimeMs < newest) fail(`${FILE} is older than the film's index.html/film.json: re-render it (--scan) first.`);
+const newest = Math.max(...['index.html', 'film.json', 'content.json'].map((f) => (existsSync(join(DIR, f)) ? statSync(join(DIR, f)).mtimeMs : 0)));
+if (statSync(FILE).mtimeMs < newest) fail(`${FILE} is older than the film's index.html/film.json/content.json: re-render it (--scan) first.`);
 
 const [n, d] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate',
   '-of', 'csv=p=0', FILE], { encoding: 'utf8' }).trim().split('/').map(Number);

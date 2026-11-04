@@ -5,6 +5,41 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ---
 
+## 2026-11-04
+
+### Theme switcher
+- Light, dark and match-this-computer, as three icons at the foot of the sidebar. Set before first paint, kept in the browser. Every colour in the UI is now a token.
+
+### Studio redesign (DESIGN.md)
+- New look: a neutral edit-suite grey with colour only on status, replacing the film-strip rail and indigo. `PRODUCT.md` and `DESIGN.md` record it.
+- Home leads with what needs you, then films in production and delivered. Film and image pages have the gate track (a timeline with a playhead), the gates beside the notes and content panels, and secondary media folded away. Agents folds each film's sessions.
+- Smoothness: page changes hold the old page until the new one is ready, then cross-fade (View Transitions, skipped after 900ms). Only the newest navigation runs, which also fixes two views writing into one page on fast clicks. Pictures fade in to reserved space; covers play on hover.
+- Image grids use 600px JPEG copies (`?thumb=1`, kept in `out/**/.thumbs/`), since a 2160px PNG behind every thumbnail stalled the page. Cached by `?v=`.
+- `[hidden]` now always hides: the new button styles were overriding it.
+
+Prompted by Raylight 2.0's point that changing one thing shouldn't need a re-prompt and a re-render. Their timeline editor was not copied.
+
+### Revision notes, pinned to a moment
+- `studio/edits.mjs` + `studio/edit-panels.mjs`: a note on a time in the film or on a panel (film page and image job page). **Send to the agent** types them
+  into the running session, or starts one on `docs/revisions.md`, not the brief. Delivered image jobs are backed up first.
+- `revise.mjs`: `baseline` hashes every sampled frame or panel before the edit, `changed` lists what differs after it and fails on anything far from a note, `done` marks a note.
+- A delivered film stays as delivered: **Make a revision version** (`makeRevision`) copies its code, assets, shotlist with its OK, review log and audio to `-vN`. Renders stay behind.
+
+### Words, colours and timing with no agent
+- `content.json` in both templates (`text`, `color`, `time`), read by the page and part of the gates' fingerprint (`lib/gate.mjs`, `pge/lib/gate.mjs`), so an edit re-opens the checks. Existing
+  films have none: their fingerprints don't change.
+- The studio changes values only, never keys; times snap to the 16th grid and stay inside the film. **Run the checks and render** runs check, scan, holds and the primary in the terminal,
+  then after the primary OK the other formats, finalize, the contact sheet and a poster (the frame at 1s).
+
+### Ask for changes on a shotlist or plan
+- A note on the plan goes to the agent, which rewrites the file with no drawing code; the new version needs a new OK.
+
+### Scene recipes
+- `lib/recipes.js`: `maskedLine`, `typeOn`, `floodWord`, `typeWall`, `riffle`, `statFill`, `shrinkInto`, generalised from portfolio, chris-dev and unburn. Gallery: `docs/recipes/` (`sheet.png`; passes `check.mjs`).
+
+### Real 3D devices
+- `lib/device.js` on Three.js 0.169 (new dependency): deterministic across browsers (`lib/device.test.mjs`), about 0.6s per drawn pose, holds free. Measurements in `docs/patterns.md`. Not yet used in a real film.
+
 ## 2026-10-08
 
 ### Images: crisper finals and stricter look rules

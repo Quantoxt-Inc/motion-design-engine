@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { parse, readBack, briefTitle } from '../../studio/brief.mjs';
 import { readResult } from '../lib/gate.mjs';
 import { createRefs } from '../../studio/refs.mjs';
+import { openNotes, writeNotesMd } from '../../studio/edits.mjs';
 
 export const BRIEFS = 'pge/briefs', JOBS = 'pge/jobs';
 const mtime = async (p) => { try { return (await stat(p)).mtime.toISOString(); } catch { return null; } };
@@ -204,6 +205,7 @@ export function runGuard(root) {
     if (finals.length) {
       const backup = `out/backup-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`;
       return {
+        backup,
         message: `This job is delivered (${finals.length} final images). A new agent reworks it and can overwrite them. `
           + `The finals, docs and index.html are copied to ${JOBS}/${slug}/${backup}/ first. Run a new agent anyway?`,
         note: `This job was delivered before. That version is backed up in ${backup}/ (read it, never write to it). `
@@ -224,4 +226,23 @@ export function runGuard(root) {
       note: 'This job already has work in it: read docs/ and out/ first and continue from the first unfinished gate. Don’t redo finished gates.',
     };
   };
+}
+
+// ── Revision notes (studio/edits.mjs). A delivered job is backed up first, the same as a fresh run, and then changed in place. ──
+export function reviseJob(root) {
+  const guard = runGuard(root);
+  return (slug) => {
+    const dir = jobDir(root, slug);
+    if (!openNotes(dir).length) return { status: 400, error: 'There are no open notes to send.' };
+    writeNotesMd(dir, { kind: 'image', rel: `${JOBS}/${slug}` });
+    const g = guard(slug, []);
+    return { target: 'docs/revisions.md', prompt: `follow ${JOBS}/${slug}/docs/revisions.md`, before: g?.before,
+      note: g?.before ? `The delivered version is backed up in ${g.backup}/ (read it, never write to it).` : undefined };
+  };
+}
+
+// After an edit in the studio, with no agent: the checks, then the finals. Stops if the checks fail.
+export function recheckJob(root) {
+  const guard = runGuard(root);
+  return (slug) => ({ line: `node pge/check.mjs --dir ${JOBS}/${slug} && node pge/render.mjs --dir ${JOBS}/${slug}`, before: guard(slug, [])?.before });
 }

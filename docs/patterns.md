@@ -41,3 +41,11 @@ complete build. Never stop at a mood board or partial prototype.
 ### Gates (same as Pattern A — non-negotiable)
 Shotlist on beat grid → OK → contact sheet + strips → critique 4 rounds (8+) → full render.
 Educational adds: voiceover timing pass (animatic at low res before polish).
+
+
+## Real 3D devices (lib/device.js)
+A phone, tablet or laptop with a screenshot on it, drawn by Three.js into its own WebGL canvas and copied onto the film's 2D canvas.
+Measured 2026-11-04 in Playwright's headless Chromium (SwiftShader, no extra flags):
+- Same pixels on a repeat draw, after other poses, and in a second browser (`lib/device.test.mjs`), so parallel rendering stays safe.
+- About 0.6s per drawn pose at 1400–1500px, on one page. A pose equal to the last one (a hold) reuses the picture and costs nothing.
+- At 60fps with `sub` 4 that is 240 poses per second of moving device, shared across the render workers. Not yet timed in a full film render: time a second first.

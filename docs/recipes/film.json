@@ -1,0 +1,13 @@
+{
+  "w": 1080,
+  "h": 1350,
+  "fps": 60,
+  "dur": 24,
+  "sub": 4,
+  "bpm": 120,
+  "beats": "beats.json",
+
+  "formats": [
+    { "name": "portrait", "w": 1080, "h": 1350 }
+  ]
+}
