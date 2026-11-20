@@ -252,3 +252,62 @@ export async function refsRoute(req, res, { refs, root, slug, sub, send, readBod
   }
   return send(res, 405, { error: 'Method not allowed.' });
 }
+
+// Import from a design-engine output folder: <dir>/motion.json plus the
+// <dir>/refs/*.frames.png sheets listed in <dir>/refs.md (that project writes
+// one frame sheet per captured animation, frames left to right then down, in
+// this same shape, so a captured site attaches as design references).
+// Data files only — no code is shared between the projects.
+//
+// Returns { site, sheets, warnings }: one entry per animation that has tracks
+// and an existing sheet — { id, file, frames, every, duration, trigger,
+// iterations, note }. `file` is the sheet path relative to dir; `frames` is
+// the frame count and `every` the seconds between frames (both from refs.md,
+// null with a warning when the line is missing). The note names the motion
+// grammar to take (trigger, duration, iterations, animated props); the style
+// guide decides what else is worth taking.
+export async function importDesignEngine(dir) {
+  const motion = JSON.parse(await readFile(join(dir, 'motion.json'), 'utf8'));
+  const sheets = [];
+  const warnings = [];
+  for (const a of motion.animations ?? []) {
+    if (!a.frames || !(a.tracks?.length)) continue;
+    try {
+      if (!(await stat(join(dir, a.frames))).isFile()) throw new Error('not a file');
+    } catch {
+      warnings.push(`${a.id}: sheet ${a.frames} missing`);
+      continue;
+    }
+    const props = a.tracks.map((t) => t.prop).join(', ');
+    const trig = a.trigger?.type ?? 'unknown';
+    const iters = a.iterations ?? 1;
+    sheets.push({
+      id: a.id,
+      file: a.frames,
+      frames: null,
+      every: null,
+      duration: a.duration ?? null,
+      trigger: trig,
+      iterations: iters,
+      note: `${trig} animation, ${a.duration ?? '?'} s x ${iters}: ${props}. Take the motion grammar (rhythm, easing, stagger); the style guide decides the rest.`,
+    });
+  }
+  // refs.md lines look like:
+  // - kf:ring: refs/kf:ring.frames.png · 6 frames · spacing 0.056 s · sheet 1092x584
+  try {
+    const md = await readFile(join(dir, 'refs.md'), 'utf8');
+    const byFile = new Map(sheets.map((s) => [s.file, s]));
+    for (const line of md.split('\n')) {
+      const m = /^-\s+(.+?):\s+(\S+)\s+·\s+(\d+)\s+frames\s+·\s+spacing\s+([\d.]+)\s+s/.exec(line);
+      if (m && byFile.has(m[2])) {
+        const s = byFile.get(m[2]);
+        s.frames = Number(m[3]);
+        s.every = Number(m[4]);
+      }
+    }
+  } catch {
+    warnings.push('refs.md unreadable: frame counts unknown');
+  }
+  for (const s of sheets) if (s.frames === null) warnings.push(`${s.id}: no refs.md line`);
+  return { site: motion.site ?? null, sheets, warnings };
+}
