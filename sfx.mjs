@@ -1,6 +1,15 @@
-// node sfx.mjs cues.json out/sfx.wav
+// node sfx.mjs --dir <film-dir> [cues.json out/sfx.wav]
+// Positional paths resolve against --dir (default: cwd), so both work:
+//   node sfx.mjs --dir ./motion/acme
+//   node sfx.mjs --dir ./motion/acme cues.json out/sfx.wav
 import { readFileSync, writeFileSync } from 'node:fs';
-const SR = 48000, cues = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+import { resolve } from 'node:path';
+const argv = process.argv.slice(2);
+const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+const DIR = resolve(opt('dir', '.'));
+const rest = argv.filter((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
+const inDir = (p) => resolve(DIR, p);
+const SR = 48000, cues = JSON.parse(readFileSync(inDir(opt('cues', rest[0] ?? 'cues.json')), 'utf8'));
 const buf = new Float32Array(Math.ceil((cues.reduce((m, c) => Math.max(m, c.t), 0) + 2) * SR));
 
 let s = 42; const noise = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2147483648 - 1;
@@ -23,4 +32,4 @@ b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
 b.writeUInt32LE(SR, 24); b.writeUInt32LE(SR * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
 b.write('data', 36); b.writeUInt32LE(n * 2, 40);
 for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, buf[i])) * 32767), 44 + i * 2);
-writeFileSync(process.argv[3], b);
+writeFileSync(inDir(opt('out', rest[1] ?? 'out/sfx.wav')), b);

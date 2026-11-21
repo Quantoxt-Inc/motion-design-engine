@@ -1,6 +1,6 @@
 // Pop + dead-hold scan of a render. Catches what stills can't: one-frame pops (hidden cuts,
 // full-size entries, hard label swaps) and holds >1s where only grain/boil moves.
-// node holds.mjs --dir brands/<name>                 → scans out/scan.mp4 (render-parallel.mjs --scan)
+// node holds.mjs --dir <film-dir>                 → scans out/scan.mp4 (render-parallel.mjs --scan)
 //   [--file out/x.mp4] [--from S]  file to scan; --from = film time of its first frame (read from a window scan's
 //   name, scan_<from>-<to>.mp4). To check a fix fast: --scan --from 12 --dur 2, then --file out/scan_12.00-14.00.mp4
 //   [--tick 12] grain/boil rate (0 = none) [--hold 1] [--eps 8 (region change, 0–255)] [--ratio 2.5] [--min 0.5]

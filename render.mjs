@@ -1,4 +1,4 @@
-// node render.mjs --fps 60 --dur 15 --sub 4 --w 1080 --h 1920 [--from 0 --out out/silent.mp4 --dir brands/quantoxt]
+// node render.mjs --fps 60 --dur 15 --sub 4 --w 1080 --h 1920 [--from 0 --out out/silent.mp4 --dir <film-dir>]
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';

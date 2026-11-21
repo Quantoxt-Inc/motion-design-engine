@@ -39,3 +39,9 @@ pge/_template/out/*
 
 # The recipe gallery's working files (its sheet.png is committed).
 docs/recipes/out/
+
+# Business notes: pricing, clients, strategy. Never pushed (repo is public).
+_internal/
+
+# Skill zips are built per release (node skill/make-zip.mjs), uploaded to the store, never pushed.
+dist/

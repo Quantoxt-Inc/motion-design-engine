@@ -7,7 +7,7 @@
 //                                  + out/transforms.png (one row per window.TRANSFORMS window and per scene
 //                                    handoff from window.SCENES, 0.15s steps, half size; 12 rows per sheet →
 //                                    transforms_2.png, …)
-// Add --dir brands/<name> to target a brand folder (all outputs go there).
+// Add --dir <film-dir> to target a film folder (all outputs go there).
 // Add --format <name> (from film.json "formats") or --format all to shoot other formats; outputs get a
 // _<format> suffix (beats_wide.png, at_1.00_wide.png). Without it: film.json's w/h, no suffix.
 import { chromium } from 'playwright';
