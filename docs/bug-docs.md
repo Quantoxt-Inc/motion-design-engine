@@ -33,6 +33,9 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
   **Workaround (brand only):** in `draw()`, after each clipped scene, anchors it drew wholly outside the slash and anchors of
   earlier scenes wholly inside it are zeroed (`slashCover` / `hideAnchor` in `brands/chris-dev/index.html`). Partially
   covered anchors stay, so real overlaps still report. With it: both formats pass (48 anchors, 2/2 clicks).
+- **Seen again (brands/quantoxt-inc, 2026-11-07), circular clip:** a `drain()` whose shrinking circle clips the old scene
+  (FIXED. on ink) reported a collision with the next scene's sheet title for 0.33s. **Workaround (brand only):** the old
+  scene's text is drawn with `{ solid: false }` once the drain starts. A path-aware `L.clip` would cover it.
 
 ---
 

@@ -1,7 +1,7 @@
 // Geometry check: proves what stills can only suggest. Seeks the film at 30fps in every format (no encode)
 // and reads its anchors (lib/layout.js): clicks land inside their targets with the cursor at rest,
 // children stay inside parents, solid anchors (all text) don't collide, nothing sits cut by the frame edge unless marked bleed.
-// node check.mjs --dir brands/<name> [--format <name>|all (default all)] [--fps 30]
+// node check.mjs --dir <film-dir> [--format <name>|all (default all)] [--fps 30]
 // Writes out/check.json (the studio's "Machine checks" gate; full renders need it to pass).
 // Exit 0 = passed, 1 = failures, 2 = can't run.
 import { chromium } from 'playwright';

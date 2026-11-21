@@ -1,9 +1,9 @@
-# brands/_template — new film checklist
+# _template — new film checklist
 
-Copy this folder → `brands/<name>/`. Work only inside the copy.
+Copy this folder → `<film-dir>/` (e.g. `./motion/<name>/`). Work only inside the copy.
 
 ```
-brands/<name>/
+<film-dir>/
   index.html      # the film: window.seek(t) + window.ready (start from _template's)
   film.json       # manifest: dims, fps, dur, sub, bpm, beats file, formats
   content.json    # every word and brand colour, plus safe timings: the human edits these in the studio

@@ -1,6 +1,6 @@
 // One-command finish: mix (if needed) → two-pass loudnorm to −14 LUFS → mux with
 // the silent render → confirm with ebur128 → CRF-20 posting copy.
-// node finalize.mjs --dir brands/<name> [--video out/silent.mp4 --audio out/mix.wav] [--all-formats]
+// node finalize.mjs --dir <film-dir> [--video out/silent.mp4 --audio out/mix.wav] [--all-formats]
 //
 // Output is named after the brand (the --dir folder) and the format, so films in the
 // library are recognisable and formats never overwrite each other:
