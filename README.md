@@ -94,7 +94,8 @@ Always pass `--dir`: without it, scripts work on the current folder. Finished fi
 
 ### 3D objects (`3d/`)
 
-Interactive 3D objects, stills and transparent loops from one file. No studio screens yet: run it by hand, see `3d/README.md`.
+Interactive 3D objects, stills and transparent loops from one file. Use the studio's 3D section: write a brief, let the agent
+render three looks, pick one, then download the delivery. Set it up once with `cd 3d && npm install`. By hand: `3d/README.md`.
 
 ## Layout
 

@@ -11,7 +11,13 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 - New engine for 3D objects. One `object.js` gives stills, a transparent loop and an interactive piece. Tools: `render`, `approve`, `check`, `export`, `preview`.
 - Gates: the human approves a look, the checks pass on the current files, then `export.mjs` fills `out/delivery/`.
 - Own `package.json` with Three.js 0.188.0. `lib/device.js` stays on 0.169.0, so device mockups don't change.
-- No studio screens yet.
+
+### 3D in the studio
+- New **3D** section: a short brief, three looks to pick from (stills and live), revision notes, and the delivery as downloads or zips.
+- The pick covers the stills you saw: a look rendered again in the meantime has to be opened again. If the job's look changes later, it asks again.
+- **Render the looks** and **Check and export** run without an agent. A delivery about to be replaced is backed up first.
+- `studio/section.mjs`: the brief, job, notes and terminal routes Images and 3D share, moved out of `pge/studio/api.mjs`. `studio/send-file.mjs`: byte ranges for both.
+- Briefs keep the line breaks of a pasted message (stored as `<br>`).
 
 ### Voiceover (ElevenLabs)
 - `voice.mjs` + `lib/voice.mjs`: `voice.json` (lines with times) → `out/voice.wav` and `voice.timing.json` (every word on the film's clock). Takes are

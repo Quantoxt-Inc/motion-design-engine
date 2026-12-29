@@ -52,7 +52,7 @@ function style(ctx) {
 }
 
 // ═══ #/images ═════════════════════════════════════════════════════
-export async function viewImages(ctx) {
+export async function viewList(ctx) {
   const { $, el, api, shell, fatal, ago, faded } = ctx;
   shell();
   style(ctx);

@@ -37,11 +37,14 @@ export function readNotes(dir) {
   return (Array.isArray(notes) ? notes : []).map((n) => ({ ...n, done: done.get(n.id) ?? null }));
 }
 export const openNotes = (dir) => readNotes(dir).filter((n) => !n.done);
-export const whereLabel = (w) => (w.plan ? 'the plan' : w.panel != null ? `panel ${w.panel}` : `${w.t.toFixed(2)}s`);
+// The parts of a 3D job a note can be about.
+export const PARTS = { object: 'the object', motion: 'the loop', touch: 'the reaction' };
+export const whereLabel = (w) => (w.part ? PARTS[w.part] : w.plan ? 'the plan' : w.panel != null ? `panel ${w.panel}` : `${w.t.toFixed(2)}s`);
 
-// A note names one place. limits: { dur } for a film, { panels } for an image job.
-function cleanWhere(w, { dur, panels } = {}) {
+// A note names one place. limits: { dur } for a film, { panels } for an image job, { parts: true } for a 3D job.
+function cleanWhere(w, { dur, panels, parts } = {}) {
   if (w?.plan === true) return { plan: true };
+  if (parts && typeof w?.part === 'string' && Object.hasOwn(PARTS, w.part)) return { part: w.part };
   if (dur != null && num(w?.t) && w.t >= 0 && w.t <= dur) return { t: Math.round(w.t * 100) / 100 };
   if (panels != null && Number.isInteger(w?.panel) && w.panel >= 1 && w.panel <= panels) return { panel: w.panel };
   return null;
@@ -58,7 +61,7 @@ export function addNote(dir, { where, text } = {}, limits = {}, info = {}) {
   const clean = text.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);   // one line, so a note can't fake a heading in revisions.md
   if (!clean) return { status: 400, error: 'Write the note first.' };
   const at = cleanWhere(where, limits);
-  if (!at) return { status: 400, error: 'A note needs a place: a time in the film, a panel, or the plan.' };
+  if (!at) return { status: 400, error: 'A note needs a place: a time in the film, a panel, a part of the object, or the plan.' };
   const all = readNotes(dir);
   if (all.length >= NOTE_COUNT) return { status: 413, error: `${NOTE_COUNT} notes is the limit. Remove the ones you no longer need.` };
   const note = { id: nextId(dir), where: at, text: clean, at: new Date().toISOString() };
@@ -85,6 +88,7 @@ export function markDone(dir, id, msg = '', info = {}) {
 
 // info: { kind: 'film' | 'image', rel: 'brands/acme' }
 export function notesMarkdown(notes, { kind = 'film', rel = '.' } = {}) {
+  if (kind === 'object') return objectNotesMarkdown(notes, rel);
   const open = notes.filter((n) => !n.done), plan = open.filter((n) => n.where.plan), work = open.filter((n) => !n.where.plan);
   const planFile = kind === 'film' ? 'docs/shotlist.md' : 'docs/plan.md';
   const out = [`# Revision notes`, '',
@@ -111,6 +115,25 @@ export function notesMarkdown(notes, { kind = 'film', rel = '.' } = {}) {
   if (!open.length) out.push('No open notes.', '');
   const done = notes.filter((n) => n.done);
   if (done.length) out.push('## Done', '', ...done.map((n) => `- ${n.id} (${whereLabel(n.where)}): ${n.done.msg || 'done'}`), '');
+  return out.join('\n');
+}
+// A 3D job: notes on the looks (before the human picks one) and on the object, its loop or its reaction (after).
+function objectNotesMarkdown(notes, rel) {
+  const open = notes.filter((n) => !n.done), looks = open.filter((n) => n.where.plan), work = open.filter((n) => !n.where.plan);
+  const line = (n) => `- **${n.id}**${n.where.plan ? '' : ` (${whereLabel(n.where)})`}: ${n.text}`;
+  const done = `After each note: \`node revise.mjs --dir ${rel} done <id> "what you changed"\`. If you didn't do it, write \`"not done: why"\` and tell the human.`;
+  const out = ['# Revision notes', '',
+    'These notes come from the human. Apply them and change nothing else. A note says what is wrong, not how to fix it, so the fix is yours. The rules in `3d/AGENTS.md` still apply.', ''];
+  if (looks.length) out.push('## Notes on the looks', '', ...looks.map(line), '',
+    `Change the object or \`looks\` in \`job.json\`, run \`node 3d/render.mjs --dir ${rel} --looks\`, and open \`out/looks.png\`. ${done} Then **stop**: the human picks a look in the studio.`, '');
+  if (work.length) out.push('## Notes on the object', '', ...work.map(line), '',
+    '1. Words and colours are in `content.json`, the rest in `object.js`. Keep the picked look.',
+    `2. Look at each fix: \`node 3d/render.mjs --dir ${rel} --loop\`, and open \`out/loop.png\`.`,
+    `3. ${done}`,
+    `4. Then \`node 3d/check.mjs --dir ${rel}\` and \`node 3d/export.mjs --dir ${rel}\`. Add a \`## Revision\` paragraph to \`docs/review_log.md\`.`, '');
+  if (!open.length) out.push('No open notes.', '');
+  const closed = notes.filter((n) => n.done);
+  if (closed.length) out.push('## Done', '', ...closed.map((n) => `- ${n.id}: ${n.done.msg || 'done'}`), '');
   return out.join('\n');
 }
 export function writeNotesMd(dir, info = {}) {

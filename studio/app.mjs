@@ -8,19 +8,25 @@
 //   #/library/<slug> that brand's films; click one to play it full screen
 //   #/images         Images: image jobs (pge/), #/images/<slug> one job, #/images/brief/<slug|new> its brief
 //                    (views in pge/studio/view.mjs; the brief editor is shared, see KINDS)
+//   #/3d             3D objects: the same three pages (3d/), views in 3d/studio/view.mjs
 // The brief form is generated from _raw/brief-template.md (see brief.mjs).
 import { parse, serialize, slugFor, inline, readBack } from './brief.mjs';
 import { renderMarkdown } from './md.mjs';
 
 const $ = (sel) => document.querySelector(sel);
-// Two kinds of brief share the editor: films (_raw/) and image jobs (pge/briefs/, the Images section).
+// Three kinds of brief share the editor: films (_raw/), image jobs (pge/briefs/) and 3D jobs (3d/briefs/).
+// jobs: where a job is started. long: answers that need room. showIf: a question that waits for a tick in another one.
 const KINDS = {
   film: { name: 'film', template: '/api/template', briefs: '/api/briefs', dir: '_raw', route: '#/brief/', home: '#/', draft: 'studio.brief.draft.v1',
     noun: 'brand', lead: 'Brief for', start: 'Start film', templateFile: '_raw/brief-template.md',
     intro: 'Fill in what you know. Anything you leave blank, the agent works out from the website or codebase in section 1, and asks you when it matters.' },
-  image: { name: 'image', template: '/api/pge/template', briefs: '/api/pge/briefs', dir: 'pge/briefs', route: '#/images/brief/', home: '#/images', draft: 'studio.pge.draft.v1',
+  image: { name: 'image', template: '/api/pge/template', briefs: '/api/pge/briefs', dir: 'pge/briefs', jobs: '/api/pge/jobs', route: '#/images/brief/', home: '#/images', draft: 'studio.pge.draft.v1',
     noun: 'job', lead: 'Image brief for', start: 'Start images', templateFile: 'pge/brief-template.md',
     intro: 'Fill in what you know. Anything you leave blank, the agent decides and explains in the story plan, and asks you when it matters.' },
+  object: { name: 'object', template: '/api/3d/template', briefs: '/api/3d/briefs', dir: '3d/briefs', jobs: '/api/3d/jobs', route: '#/3d/brief/', home: '#/3d', draft: 'studio.3d.draft.v1',
+    noun: 'job', lead: '3D brief for', start: 'Start job', templateFile: '3d/brief-template.md',
+    intro: 'Describe it, drop your inspirations, and tick what you need. The agent builds three looks and you pick one.',
+    long: /^(Describe|The client)/, showIf: { question: /^What should it do/, tick: /^Interactive/ } },
 };
 let kind = KINDS.film;
 const models = {};
@@ -208,11 +214,12 @@ async function startFilm(slug, btn) {
   if (btn) { btn.disabled = false; btn.textContent = 'Start film'; }
   alert(body.error || `Couldn’t start the film (${res.status}).`);
 }
-async function startImageJob(slug, btn) {
+async function startJob(slug, btn) {   // an image or 3D job
+  const k = kind;
   if (btn) { btn.disabled = true; btn.textContent = 'Starting…'; }
-  const { res, body } = await post('/api/pge/jobs', { slug });
-  if (res.status === 201 || res.status === 409) { location.hash = `#/images/${encodeURIComponent(slug)}`; return; }
-  if (btn) { btn.disabled = false; btn.textContent = KINDS.image.start; }
+  const { res, body } = await post(k.jobs, { slug });
+  if (res.status === 201 || res.status === 409) { location.hash = `${k.home}/${encodeURIComponent(slug)}`; return; }
+  if (btn) { btn.disabled = false; btn.textContent = k.start; }
   alert(body.error || `Couldn’t start the job (${res.status}).`);
 }
 
@@ -225,11 +232,18 @@ function blankInput(line, k, placeholder, cls, label) {
   });
 }
 
+// An answer with room for a paragraph or a pasted message.
+function longInput(line, k, label) {
+  const area = el('textarea', { class: 'blank long', rows: '3', 'aria-label': label, oninput: () => { (state.inputs[line] ??= [])[k] = area.value; changed(); } });
+  area.value = state.inputs[line]?.[k] ?? '';
+  return area;
+}
+
 function renderField(b) {
   const row = el('div', { class: 'field' });
   const label = plain(inline(b.parts.find((p) => p.text?.trim())?.text ?? 'Answer')).replace(/[:\s]+$/, '');
   b.parts.forEach((p) => {
-    if ('input' in p) row.append(blankInput(b.line, p.input, 'Leave blank to let the agent decide', 'blank', label));
+    if ('input' in p) row.append(kind.long?.test(label) ? longInput(b.line, p.input, label) : blankInput(b.line, p.input, 'Leave blank to let the agent decide', 'blank', label));
     else if (p.text.trim()) row.append(el('span', { class: 't', html: inline(p.text.trim()) }));
   });
   return row;
@@ -238,7 +252,7 @@ function renderField(b) {
 let groupSeq = 0;
 function renderChoice(b) {
   const name = `g${groupSeq++}`;
-  const wrap = el('fieldset', { class: 'choice', style: 'border:0;margin:0;padding-inline:0' });
+  const wrap = el('fieldset', { class: 'choice', style: 'border:0;margin:0;padding-inline:0', 'data-question': b.label });
   if (b.label) wrap.append(el('legend', { class: 'q', html: inline(b.label) + (b.hint ? ` <small>${inline(b.hint)}</small>` : '') }));
   const chips = el('div', { class: 'chips' });
   const type = b.multi || b.options.length === 1 ? 'checkbox' : 'radio';
@@ -307,10 +321,11 @@ async function viewBrief(slug, k = KINDS.film) {
   const frames = $('#frames'), sections = [];
   for (const s of model.sections) {
     const id = `s${s.n}`;
-    const sec = el('section', { id, 'aria-labelledby': `${id}-h` }, [
-      el('header', {}, [el('span', { class: 'n', 'aria-hidden': 'true' }, String(s.n)), el('h3', { id: `${id}-h`, html: inline(s.title) })]),
-      ...s.blocks.map(renderBlock),
-    ]);
+    const top = [el('span', { class: 'n', 'aria-hidden': 'true' }, String(s.n)), el('h3', { id: `${id}-h`, html: inline(s.title) })];
+    // "More options" stays folded until something in it is answered.
+    const sec = el('section', { id, 'aria-labelledby': `${id}-h` }, s.title.startsWith('More options')
+      ? el('details', { class: 'more-options', open: linesOf(s).some(touched) }, [el('summary', {}, top), ...s.blocks.map(renderBlock)])
+      : [el('header', {}, top), ...s.blocks.map(renderBlock)]);
     page.append(sec); sections.push(sec);
     frames.append(el('li', {}, railLink(id, [el('span', { class: 'n' }, String(s.n)), el('span', { class: 'label', html: inline(s.title.replace(/\s*\(.*\)$/, '')) })])));
     frames.lastChild.firstChild.dataset.section = s.n;
@@ -320,8 +335,10 @@ async function viewBrief(slug, k = KINDS.film) {
     const { refsPanel } = await import('./refs-panel.mjs');
     const refs = refsPanel({ el, api }, { base: kind.briefs, folder: kind.dir, getSlug: () => editing });
     cleanup.push(refs.flush);
-    page.append(refs.box); sections.push(refs.box);
-    frames.append(el('li', {}, railLink('refs', [el('span', { class: 'n' }, '+'), el('span', { class: 'label' }, 'Design references')])));
+    // Before the folded options, when there are any: inspirations matter more than they do.
+    const more = page.querySelector('.more-options')?.closest('section'), at = more ? sections.indexOf(more) : sections.length;
+    page.insertBefore(refs.box, more ?? null); sections.splice(at, 0, refs.box);
+    frames.insertBefore(el('li', {}, railLink('refs', [el('span', { class: 'n' }, '+'), el('span', { class: 'label' }, 'Design references')])), frames.children[at] ?? null);
     refreshRefs = refs.refresh;
   }
   watchActive(sections);
@@ -343,6 +360,10 @@ function changed() {
     lit += on;
     const a = document.querySelector(`[data-section="${s.n}"]`);
     if (a) a.dataset.lit = String(on);
+  }
+  if (kind.showIf) {
+    const on = model.sections.flatMap((s) => s.blocks).flatMap((b) => b.options ?? []).some((o) => kind.showIf.tick.test(o.parts[0].text ?? '') && state.checks[o.line]);
+    for (const f of document.querySelectorAll('fieldset[data-question]')) if (kind.showIf.question.test(f.dataset.question)) f.hidden = !on;
   }
   $('#count').textContent = `${lit} of ${model.sections.length} sections started`;
   const slug = slugFor(model, state), where = $('#where');
@@ -396,7 +417,7 @@ async function save() {
 $('#save').addEventListener('click', save);
 $('#film').addEventListener('click', async (e) => {
   if (dirty() && !(await save())) return;     // the film (or image job) starts from the saved brief
-  if (kind.name === 'image') startImageJob(editing, e.currentTarget);
+  if (kind.jobs) startJob(editing, e.currentTarget);
   else startFilm(editing, e.currentTarget);
 });
 $('#clear').addEventListener('click', () => {
@@ -775,12 +796,16 @@ async function viewRun(slug) {
 }
 
 // ═══ Home dashboard + alerts ══════════════════════════════════════
+// Image and 3D jobs have one page for everything; films (null) have two.
+const jobHref = (x) => (x.object ? `#/3d/${encodeURIComponent(x.slug)}` : x.image ? `#/images/${encodeURIComponent(x.slug)}` : null);
 const NEED_ACTION = {
   shotlist: (n) => el('a', { class: 'button primary', href: `#/film/${encodeURIComponent(n.slug)}` }, 'Read shotlist'),
   brief: (n) => el('a', { class: 'button', href: `#/film/${encodeURIComponent(n.slug)}` }, 'Review and sync'),
   primary: (n) => el('a', { class: 'button primary', href: `#/film/${encodeURIComponent(n.slug)}` }, 'Watch primary render'),
   plan: (n) => el('a', { class: 'button primary', href: `#/images/${encodeURIComponent(n.slug)}` }, 'Read plan'),
-  'image-agent': (n) => el('a', { class: 'button', href: `#/images/${encodeURIComponent(n.slug)}` }, 'Open job'),
+  'image-agent': (n) => el('a', { class: 'button', href: jobHref(n) }, 'Open job'),
+  look: (n) => el('a', { class: 'button primary', href: jobHref(n) }, 'Pick a look'),
+  'object-agent': (n) => el('a', { class: 'button', href: jobHref(n) }, 'Open job'),
   version: (n) => el('button', { type: 'button', class: 'primary', onclick: (e) => makeNextVersion(n.slug, e.currentTarget) }, 'Make new version'),
   agent: (n) => n.resumable
     ? el('button', { type: 'button', class: 'primary', onclick: (e) => resumeAgent(n.slug, n.session, e.currentTarget) }, 'Resume')
@@ -793,8 +818,8 @@ function renderDash(box, d) {
     NEED_ACTION[n.kind](n),
   ])))]));
   if (d.running.length) box.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'Running'), el('ul', { class: 'needs running' }, d.running.map((r) => el('li', {}, [
-    el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.image ? 'Image job · ' : ''}${RUNNER_NAME[r.runner] ?? r.runner} · started ${ago(r.startedAt)}`)]),
-    el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button', href: r.image ? `#/images/${encodeURIComponent(r.slug)}` : `#/run/${encodeURIComponent(r.slug)}` }, 'Open terminal')]),
+    el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.object ? '3D job · ' : r.image ? 'Image job · ' : ''}${RUNNER_NAME[r.runner] ?? r.runner} · started ${ago(r.startedAt)}`)]),
+    el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button', href: jobHref(r) ?? `#/run/${encodeURIComponent(r.slug)}` }, 'Open terminal')]),
   ])))]));
   if (d.terminal) box.append(el('p', { class: 'fatal', style: 'padding:0' }, d.terminal));
 }
@@ -842,7 +867,7 @@ async function pollNeeds() {
   if (seenNeeds && 'Notification' in window && Notification.permission === 'granted') {
     for (const n of d.needs) if (!seenNeeds.has(n.key)) {
       const note = new Notification(`${n.slug} needs you`, { body: n.text, tag: n.key });
-      note.onclick = () => { window.focus(); location.hash = n.image ? `#/images/${encodeURIComponent(n.slug)}` : n.kind === 'agent' ? '#/agents' : `#/film/${encodeURIComponent(n.slug)}`; };
+      note.onclick = () => { window.focus(); location.hash = jobHref(n) ?? (n.kind === 'agent' ? '#/agents' : `#/film/${encodeURIComponent(n.slug)}`); };
     }
   }
   seenNeeds = keys;
@@ -1028,20 +1053,21 @@ function play(b, index) {
 
 // ═══ Router ══════════════════════════════════════════════════════
 async function route() {
-  const [, view, arg] = location.hash.match(/^#\/(brief|film|run|library|images\/brief|images)\/([^/]+)$/) ?? [];
+  const [, view, arg] = location.hash.match(/^#\/(brief|film|run|library|images\/brief|images|3d\/brief|3d)\/([^/]+)$/) ?? [];
   const slug = arg && decodeURIComponent(arg);
-  const section = location.hash.startsWith('#/library') ? 'library' : location.hash.startsWith('#/agents') ? 'agents' : location.hash.startsWith('#/images') ? 'images' : 'home';
+  const section = location.hash.startsWith('#/library') ? 'library' : location.hash.startsWith('#/agents') ? 'agents' : location.hash.startsWith('#/images') ? 'images' : location.hash.startsWith('#/3d') ? '3d' : 'home';
   for (const a of document.querySelectorAll('#nav a')) {
     if (a.dataset.nav === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   if (view === 'brief') return viewBrief(slug === 'new' ? null : slug);
   if (view === 'images/brief') return viewBrief(slug === 'new' ? null : slug, KINDS.image);
-  if (view === 'images' || location.hash === '#/images') {
-    // The Images section lives with the image engine (pge/studio/view.mjs, served as /pge.mjs).
+  if (view === '3d/brief') return viewBrief(slug === 'new' ? null : slug, KINDS.object);
+  if (view === 'images' || view === '3d' || ['#/images', '#/3d'].includes(location.hash)) {
+    // These sections live with their engines (pge/studio/view.mjs, served as /pge.mjs; 3d/studio/view.mjs, as /3d.mjs).
     editing = null;
-    const { viewImages, viewJob } = await import('./pge.mjs');
+    const { viewList: viewJobs, viewJob } = await import(section === '3d' ? './3d.mjs' : './pge.mjs');
     const ctx = { $, el, api, post, shell, fatal, escHtml, ago, agentPane, renderMarkdown, railLink, gateTrack, gateMark, faded, onLeave: (f) => cleanup.push(f) };
-    return view ? viewJob(ctx, slug) : viewImages(ctx);
+    return view ? viewJob(ctx, slug) : viewJobs(ctx);
   }
   if (view === 'film') return viewFilm(slug);
   if (view === 'run') return viewRun(slug);
@@ -1053,7 +1079,7 @@ async function route() {
 }
 let lastHash = location.hash;
 addEventListener('hashchange', () => {
-  if (/^#\/(images\/)?brief\//.test(lastHash) && editing && dirty() && !confirm('You have unsaved changes to this brief. Leave without saving?')) {
+  if (/^#\/(images\/|3d\/)?brief\//.test(lastHash) && editing && dirty() && !confirm('You have unsaved changes to this brief. Leave without saving?')) {
     history.replaceState(null, '', lastHash); return;
   }
   lastHash = location.hash;

@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSyn
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
-import { args, blockers, fail, loadJob, open, shot } from './lib/job.mjs'
+import { args, blockers, fail, fingerprint, loadJob, open, shot } from './lib/job.mjs'
 import { bundle } from './lib/bundle.mjs'
 
 const { opt } = args()
@@ -41,7 +41,7 @@ async function film(folder, frames, paint) {
 const onColor = (input, out) => ffmpeg(...input, '-filter_complex', `color=${back}:s=${w}x${h}:r=${fps}[b];[b][0]overlay=shortest=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, ...BT709,
   '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', '-movflags', '+faststart', out)
 
-const started = Date.now()
+const started = Date.now(), print = fingerprint(dir)
 const st = await open(dir)
 
 // Loading an object is the slow part, so everything that needs exact frames shares this page.
@@ -115,6 +115,8 @@ try {
   const out = join(dir, 'out', 'delivery')
   rmSync(out, { recursive: true, force: true })
   renameSync(done, out)
+  // Which version of the job this is, so the studio can say when the delivery is old.
+  writeFileSync(join(dir, 'out', 'delivery.json'), `${JSON.stringify({ look: job.look, fingerprint: print, at: new Date().toISOString() }, null, 2)}\n`)
   console.log(`delivery → ${out}  (${Math.round((Date.now() - started) / 1000)}s)`)
   for (const f of readdirSync(out, { recursive: true }).sort()) {
     const s = statSync(join(out, f))

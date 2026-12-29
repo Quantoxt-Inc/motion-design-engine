@@ -42,7 +42,8 @@ function chosenAgent() {
 }
 function style(el) { if (!document.getElementById('edit-style')) document.head.append(el('style', { id: 'edit-style' }, STYLE)); }
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-const label = (w) => (w.plan ? 'Plan' : w.panel != null ? `Panel ${w.panel}` : clock(w.t));
+const PARTS = { object: 'The object', motion: 'The loop', touch: 'The reaction' };   // a 3D job (studio/edits.mjs)
+const label = (w) => (w.part ? PARTS[w.part] : w.plan ? 'Plan' : w.panel != null ? `Panel ${w.panel}` : clock(w.t));
 const NOTE_MAX = 600;
 
 // Hands the open notes to the agent: into the running session if there is one, else a new one.
@@ -52,17 +53,17 @@ async function sendNotes(post, base) {
 const notRun = (res, body) => body.error || (res.status === 503 ? 'The terminal isn’t available.' : `Couldn’t reach the agent (${res.status}).`);
 
 // source: film only. Server gives { file, slug } to watch; the note takes the video's current time.
-// panels(): image jobs: [{ n, src }] to pick from. onSent(): open the terminal.
-export function notesPanel({ el, api, post, ago }, { base, kind, panels, media, onSent, onRevise }) {
+// panels(): image jobs: [{ n, src }] to pick from. parts(): 3D jobs: which of PARTS this job has. onSent(): open the terminal.
+export function notesPanel({ el, api, post, ago }, { base, kind, panels, parts, media, onSent, onRevise }) {
   style(el);
   const status = el('span', { class: 'edit-status', role: 'status' });
   const list = el('ol', { class: 'note-list' });
-  const text = el('textarea', { id: 'note-text', maxlength: String(NOTE_MAX), placeholder: kind === 'film' ? 'What’s wrong at this moment? “This headline lands late.” “Wrong logo.”' : 'What’s wrong on this panel? “The headline is too small.” “Move the boat left.”' });
+  const text = el('textarea', { id: 'note-text', maxlength: String(NOTE_MAX), placeholder: kind === 'film' ? 'What’s wrong at this moment? “This headline lands late.” “Wrong logo.”' : kind === 'object' ? 'What’s wrong with it? “The edges are too sharp.” “The turn is too slow.”' : 'What’s wrong on this panel? “The headline is too small.” “Move the boat left.”' });
   const when = el('span', { class: 'edit-status' });
   let video = null, videoSrc = '';
   const holder = el('div');
-  const picker = kind === 'film' ? null : el('select', { 'aria-label': 'Panel', onchange: showPanel });
-  const shot = kind === 'film' ? null : el('img', { class: 'panel-shot', alt: '' });
+  const picker = kind === 'film' ? null : el('select', { 'aria-label': kind === 'object' ? 'Part' : 'Panel', onchange: showPanel });
+  const shot = kind !== 'image' ? null : el('img', { class: 'panel-shot', alt: '' });
   const send = el('button', { type: 'button', class: 'primary', onclick: sendAll }, 'Send notes to the agent');
   const form = el('div', {}, [
     holder, picker ? el('div', { class: 'edit-acts' }, [picker]) : null, shot,
@@ -74,16 +75,19 @@ export function notesPanel({ el, api, post, ago }, { base, kind, panels, media, 
     el('summary', {}, 'Revision notes'),
     el('p', { class: 'sub' }, kind === 'film'
       ? 'Change one thing without starting over. Pause on the moment, say what’s wrong, and send the notes together. The agent changes only that, and proves nothing else moved.'
+      : kind === 'object' ? 'Change one thing without starting over. Say what’s wrong, and send the notes together. The agent changes only that, then checks and exports again.'
       : 'Change one thing without starting over. Pick the panel, say what’s wrong, and send the notes together. The agent changes only that, and proves the other panels didn’t move.'),
     locked, form, list, el('div', { class: 'edit-acts' }, [send, status]),
   ]);
 
   function showPanel() {
+    if (!shot) return;
     const p = panels().find((x) => String(x.n) === picker.value);
     if (p) { shot.src = p.src; shot.alt = `Panel ${p.n}`; shot.hidden = false; }
   }
   function where() {
     if (kind === 'film') return video ? { t: video.currentTime } : null;
+    if (kind === 'object') return { part: picker.value };
     return picker.value ? { panel: Number(picker.value) } : null;
   }
   async function add() {
@@ -92,7 +96,7 @@ export function notesPanel({ el, api, post, ago }, { base, kind, panels, media, 
     if (!text.value.trim()) { text.focus(); status.textContent = 'Write the note first.'; return; }
     const { res, body } = await post(`${base}/revisions`, { where: w, text: text.value });
     if (!res.ok) { status.textContent = body.error || `Couldn’t save it (${res.status}).`; status.className = 'edit-status err'; return; }
-    text.value = ''; status.textContent = `Saved at ${label(body.note.where)}.`; status.className = 'edit-status';
+    text.value = ''; status.textContent = kind === 'object' ? 'Saved.' : `Saved at ${label(body.note.where)}.`; status.className = 'edit-status';
     await refresh();
   }
   async function remove(n) {
@@ -128,6 +132,9 @@ export function notesPanel({ el, api, post, ago }, { base, kind, panels, media, 
         if (video) holder.append(video); else holder.append(el('p', { class: 'sub' }, 'There’s no render to watch yet. Notes open up once the animatic exists.'));
       }
       when.textContent = video ? `Pinned to ${clock(video.currentTime || 0)}` : '';
+    } else if (kind === 'object') {
+      const now = parts();
+      if (picker.options.length !== now.length) picker.replaceChildren(...now.map((p) => el('option', { value: p }, PARTS[p])));
     } else {
       const ps = panels(), was = picker.value;
       picker.textContent = '';
@@ -165,7 +172,7 @@ export function contentPanel({ el, api }, { base, onRecheck, recheckLabel }) {
     const r = await onRecheck();
     recheck.disabled = false;
     if (r) { status.textContent = r; status.className = 'edit-status err'; }
-  } }, recheckLabel);
+  } });
   const acts = el('div', { class: 'edit-acts' }, [save, recheck, status]);
   const box = el('details', { class: 'edit-box', id: 'content', ontoggle: () => box.open && load() }, [
     el('summary', {}, 'Words, colours and timing'),
@@ -223,16 +230,17 @@ export function contentPanel({ el, api }, { base, onRecheck, recheckLabel }) {
     status.textContent = `Saved.${body.snapped?.length ? ` Snapped to the beat: ${body.snapped.join(', ')}.` : ''} The checks are out of date until you run them.`;
     status.className = 'edit-status';
     recheck.hidden = false;
+    recheck.textContent = typeof recheckLabel === 'function' ? recheckLabel() : recheckLabel;
     await load();
   }
   return { box };
 }
 
 // Under a shotlist or plan: the note goes to the agent, which rewrites the file; the new version needs a new OK.
-export function askChanges({ el, post }, { base, what, onSent }) {
+export function askChanges({ el, post }, { base, what, placeholder = 'What should change? “Cut the second flood.” “The hook should be the price.”', sent = `Sent. The agent rewrites the ${what}, and the new version needs your OK.`, onSent }) {
   style(el);
   const id = `ask-${what.replace(/\W/g, '')}`;
-  const text = el('textarea', { id, maxlength: String(NOTE_MAX), placeholder: 'What should change? “Cut the second flood.” “The hook should be the price.”' });
+  const text = el('textarea', { id, maxlength: String(NOTE_MAX), placeholder });
   const status = el('span', { class: 'edit-status', role: 'status' });
   const go = el('button', { type: 'button', onclick: async () => {
     if (!text.value.trim()) { text.focus(); return; }
@@ -243,7 +251,7 @@ export function askChanges({ el, post }, { base, what, onSent }) {
     go.disabled = false;
     if (!res.ok) { status.textContent = `Saved, but not sent: ${notRun(res, body)}`; status.className = 'edit-status err'; return; }
     text.value = '';
-    status.textContent = `Sent. The agent rewrites the ${what}, and the new version needs your OK.`; status.className = 'edit-status';
+    status.textContent = sent; status.className = 'edit-status';
     onSent?.();
   } }, 'Ask for changes');
   return el('div', { class: 'ask-changes' }, [el('label', { for: id }, `Want changes to the ${what}?`), text, el('div', { class: 'edit-acts' }, [go, status])]);

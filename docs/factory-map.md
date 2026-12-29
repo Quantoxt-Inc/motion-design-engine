@@ -79,18 +79,24 @@ MOTION DESIGN/
     lib/page.mjs            # headless page for check/render (serves the job, engine root as fallback)
     check.mjs               # node pge/check.mjs --dir pge/jobs/<job> → out/check.json (gate for finals)
     render.mjs              # node pge/render.mjs --dir pge/jobs/<job> [--draft] [--format f] [--panel N]; finals at 2×
-    studio/api.mjs          # /api/pge/…, /pge-media/… routes incl. finals.zip (mounted by studio.mjs)
+    studio/api.mjs          # /api/pge/… (story plan + studio/section.mjs), /pge-media/… incl. finals.zip
     studio/jobs.mjs         # briefs, scaffold, 7 gates, story-plan approval, image lists (by format), media allowlist,
                             # design references (studio/refs.mjs: pge/briefs/<job>.refs/ → job assets/refs/),
                             # Home attention items (merged into /api/dashboard), runGuard (re-run asks; delivered → backup)
     studio/view.mjs         # Images views (served as /pge.mjs, loaded by studio/app.mjs) + full-screen set viewer
     *.test.mjs              # part of npm test
-  3d/                       # 3D ENGINE (interactive objects, stills, loops). Rules: 3d/AGENTS.md. No studio screens yet
+  3d/                       # 3D ENGINE (interactive objects, stills, loops). Rules: 3d/AGENTS.md
     package.json            # own Three.js (0.188.0) + esbuild, apart from the root's 0.169.0: `npm install` in 3d/
     lib/stage.js            # the stage: light, camera, views; paint() exact frames, mountStage() live
     lib/materials.js        # finishes: chrome, gold, satin, clay, plastic, glass
     lib/shapes.js           # letters, fromSvg (logos), plate, roundedRect, roundedProfile, smooth
-    lib/job.mjs             # load a job, open it headless, fingerprint, blockers (the export gate)
+    lib/state.mjs           # a job as files, no browser: settings, fingerprint, blockers (the export gate), approveLook
+    lib/job.mjs             # command line + open a job headless; re-exports state.mjs
+    brief-template.md, briefs/   # the 3D brief form; filled briefs are gitignored
+    studio/jobs.mjs         # briefs, scaffold (brief → job.json, content.json), gates, the pick, delivery files, attention, backups
+    studio/api.mjs          # /api/3d/… (look, live + the shared section routes), /3d-media/… incl. delivery.zip
+    studio/live.mjs         # live preview: a small server per job on its own port, so object code can't reach the studio
+    studio/view.mjs         # 3D views (served as /3d.mjs, loaded by studio/app.mjs)
     lib/checks.mjs, measure.mjs, bundle.mjs, page.html   # rules (pure), pixel readback, esbuild pack, the job page
     render / approve / check / export / preview .mjs     # the tools, all take --dir 3d/jobs/<name>
     _template/, jobs/       # scaffold; jobs are gitignored
