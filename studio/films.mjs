@@ -445,7 +445,7 @@ export function recheckFilm(root) {
 
 // A delivered film with notes on it: the next version starts as a copy of it (code, assets, shotlist and its OK), so the agent
 // changes one thing instead of remaking the film. Renders stay behind; the audio sources come along, so the sound doesn't change.
-const KEEP_AUDIO = new Set(['music.wav', 'sfx.wav', 'mix.wav', 'premix.wav']);
+const KEEP_AUDIO = new Set(['music.wav', 'sfx.wav', 'mix.wav', 'premix.wav', 'voice.wav', 'voice']);   // voice/ = paid takes: a revision reuses them
 export async function makeRevision(root, slug) {
   const { base } = splitVersion(root, slug);
   const all = await versions(root, base);
@@ -459,7 +459,7 @@ export async function makeRevision(root, slug) {
   const skip = (rel) => rel === 'out' || rel.startsWith('out/') || /^docs\/(revisions|previous-version|approvals)/.test(rel);
   await cp(src, dest, { recursive: true, errorOnExist: true, force: false, filter: (from) => !skip(relative(src, from)) });
   await mkdir(join(dest, 'out'), { recursive: true });
-  for (const f of KEEP_AUDIO) if (existsSync(join(src, 'out', f))) await cp(join(src, 'out', f), join(dest, 'out', f));
+  for (const f of KEEP_AUDIO) if (existsSync(join(src, 'out', f))) await cp(join(src, 'out', f), join(dest, 'out', f), { recursive: true });
   const ok = (await readApprovals(src)).shotlist;   // the same shotlist, so the same OK; the render's OK starts over
   if (ok) await writeFile(join(dest, 'docs', 'approvals.json'), JSON.stringify({ shotlist: ok }, null, 2) + '\n');
   await writeFile(join(dest, 'docs', 'previous-version.md'), `# v${version} of ${base}: a revision

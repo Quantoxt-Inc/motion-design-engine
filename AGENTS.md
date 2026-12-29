@@ -105,6 +105,8 @@
   all its digits (10,000 → 28,100, not 0 → 28,100, which shows `03,291` mid-roll), and don't roll it while it rises through a mask.
 - Text that stacks near other text: give it `L.text` (always solid) or `{ solid: true }` so check.mjs sees
   collisions. Pass `{ align, baseline }` to `L.text` so it measures what fillText draws.
+- Masks go through `L.clip(g, shape, () => { … })`, never a bare `g.clip()`: the checks then see only the part of the words that shows.
+  A clipped scene that paints over the one below (flood, drain, slash wipe) adds `{ cover: true }`. Text resting ≥10% cut off fails as `clipped`.
 - An anchor read at a click time must be drawn at exactly that time: hand off strictly after (`t > open`).
 - Export the scene table as `window.SCENES`: `shots.mjs events` steps through every handoff from it. Mark scenes that
   are layers, not shots (cursor windows, flood overlays, a motif living through a section) `{ layer: true }`.
@@ -125,6 +127,13 @@
   `onset_detect(hop_length=128, backtrack=True)`: the default hop reads ~+16ms late (detector latency).
 - Whooshes peak after they start — begin them ~0.19s before the cut.
 - Hit −14 LUFS with two-pass `loudnorm` (`linear=true`), confirm with `ebur128`.
+- Voiceover only when the brief ticks it: `voice.json` + `node voice.mjs --dir brands/<name>` (format in its header). It spends the human's
+  ElevenLabs credits: write the lines into the shotlist, wait for its OK, run `--dry`, then generate. Generate BEFORE locking cuts and time them to
+  the words in `voice.timing.json`; captions read that file too. About 2.5 words a second. A line that doesn't fit: cut words, don't speed it up.
+  Which voice: the brief's, else the one this brand's earlier film used. Neither: pick 3 from `--voices` that fit the audience and tone, say why
+  in the shotlist, make samples with `--audition`, and the human chooses by ear. You can't hear them, so never settle it alone.
+  Never put the voice in `mix.wav`: finalize lays it on and dips the music. Never read, print or ask for the API key; if it's missing, ask the
+  human to run `node voice.mjs --setup`. Only stock voices or ones the human owns: never clone a voice.
 - You cannot hear the result. Say so and ask a human to listen; "sound sync" here
   is measured, never auditioned.
 

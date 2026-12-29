@@ -46,7 +46,7 @@ Every film lives in its own `brands/<name>/` folder. Never mix brand files into 
 6. **Build + animatic.** `index.html` with `window.seek(t)` + `window.ready`
    (explicit font loads + image decodes). Start from `brands/_template/index.html`:
    camera transform in design units, scenes as `{from,to,draw}`, anchors from `lib/layout.js`
-   (`L.anchor`/`L.text`), clicks as `{ t, target }` driven by `lib/cursor.js`, swaps and counters
+   (`L.anchor`/`L.text`, masks through `L.clip`), clicks as `{ t, target }` driven by `lib/cursor.js`, swaps and counters
    from `lib/type.js`, `window.EVENTS`/`TRANSFORMS` from the same constants. Springs from `lib/motion.js`.
    One motif object carries transitions; all exits one direction; overlap entries
    with exits. Render `--animatic` first and fix pacing while it's cheap.
@@ -58,7 +58,7 @@ Every film lives in its own `brands/<name>/` folder. Never mix brand files into 
    `render-parallel.mjs --dir brands/<name> --workers 3`
    (`--all-formats --formats <primary>` first; the human approves it in the studio's Primary
    render gate; the renderer refuses the other formats until then; then `--formats <others>`).
-   Time 1s first, then quote. SFX via `sfx.mjs`, then `finalize.mjs`
+   Time 1s first, then quote. SFX via `sfx.mjs`, voice (if the brief has it) via `voice.mjs` before cuts are locked, then `finalize.mjs`
    (two-pass loudnorm −14 LUFS + CRF-20 posting copy; `--all-formats` finalizes every `silent_*.mp4`).
 9. **Deliver.** `out/<slug>-<format>-<W>x<H>.mp4` per format (+ `-posting.mp4`), `out/contact.png`, `out/poster.png`.
    They show up in the studio Library (`#/library`). Never rename finals by hand: the Library and the gates read that name.

@@ -41,17 +41,19 @@ const PARENT_SESSION_ENV = ['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE
 // `bash -lc` so quoting and env expansion work as typed. `<brief>` expands to the brief path;
 // without it the path is appended. Claude gets a session id we choose (so it can be resumed)
 // and the film's name; `resume` continues an earlier Claude session instead.
-// Claude film agents run at medium effort, resumed ones too (effort is per session, not saved with the conversation).
-export const CLAUDE_EFFORT = 'medium';
+// Claude agents (films and images) run on Opus 5.6 at high effort, resumed ones too: both flags are passed on every start,
+// so the person's own Claude defaults don't change how films are made.
+export const CLAUDE_MODEL = 'claude-opus-5-6';
+export const CLAUDE_EFFORT = 'high';
 // OpenCode has no effort flag: its model and variant ("high") are set in the factory's opencode.json (project config,
 // read because agents run from the factory root). OpenCode 2 ignores OPENCODE_CONFIG/_CONTENT, so it can't be per-session.
 // base: the folder jobs live in ('brands' for films, 'pge/jobs' for image jobs).
 // note: one more sentence for the agent (e.g. "this job already has work in it"), appended to the prompt.
 // target: the file to follow, under the job (default docs/brief.md; a revision run follows docs/revisions.md).
 export function command(runner, slug, custom, { agentSession, resume, base = 'brands', note, target = 'docs/brief.md' } = {}) {
-  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, effort = ['--effort', CLAUDE_EFFORT];
-  if (runner === 'claude' && resume) return { file: 'claude', args: ['--resume', resume, ...effort], label: `claude --resume ${resume} --effort ${CLAUDE_EFFORT}` };
-  if (runner === 'claude') return { file: 'claude', args: ['--session-id', agentSession, '--name', slug, ...effort, prompt], label: `claude --effort ${CLAUDE_EFFORT} "${prompt}"` };
+  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, setup = ['--model', CLAUDE_MODEL, '--effort', CLAUDE_EFFORT];
+  if (runner === 'claude' && resume) return { file: 'claude', args: ['--resume', resume, ...setup], label: `claude --resume ${resume} --model ${CLAUDE_MODEL} --effort ${CLAUDE_EFFORT}` };
+  if (runner === 'claude') return { file: 'claude', args: ['--session-id', agentSession, '--name', slug, ...setup, prompt], label: `claude --model ${CLAUDE_MODEL} --effort ${CLAUDE_EFFORT} "${prompt}"` };
   if (runner === 'opencode' && resume) return { file: 'opencode', args: ['--session', resume], label: `opencode --session ${resume}` };
   if (runner === 'opencode') return { file: 'opencode', args: ['--prompt', prompt], label: `opencode --prompt "${prompt}"` };
   if (runner === 'custom') {

@@ -9,9 +9,24 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 
 ---
 
+## 2026-12-25 · Logged by the kck film run
+
+### E-OPEN-5 · `voice.mjs` / `finalize.mjs` line levels · med · **open**
+- **Symptom:** on `brands/kck` 3 of 9 voice lines could not be heard over the music, 1 was weak. Finalize still reported a correct -14 LUFS.
+- **Cause:** ElevenLabs takes came back up to 12 dB apart (mean -12.3 to -25.8 dB). `voice.mjs` places them as they are, and `finalize.mjs` sets one gain
+  from the whole track's loudness.
+- **Proposed fix:** level each take when it is placed (speech-gated RMS, then a peak limiter), and warn when lines differ by more than 3 dB.
+- **Workaround used (brand only):** `brands/kck/tools/level-voice.mjs`, run after `voice.mjs`. Lines now within 1.1 dB.
+
+### E-OPEN-4 · `shots.mjs strip` without times · low · **open**
+- **Symptom:** `node shots.mjs strip --dir brands/kck` writes a sheet of black cells, prints `NaN NaN …` as the times and exits 0.
+- **Cause:** the start and end times are read with `Number()` and never checked.
+- **Proposed fix:** stop with a usage line when either is not a number.
+- **Workaround used:** `shots.mjs events` plus a 5-stills-a-second sheet made from `out/scan.mp4`.
+
 ## 2026-10-10 · Logged by the massive-barbecue film run
 
-### E-OPEN-3 · `lib/layout.js` anchors under a clip / `check.mjs` · med · **open**
+### E-OPEN-3 · `lib/layout.js` anchors under a clip / `check.mjs` · med · **fixed 2026-12-25**
 - **Symptom:** on `brands/massive-barbecue`, the first `check.mjs` run reported 7 (vertical) / 9 (square) failures, of which
   5 / 7 were false: words rising into or sinking out of a line mask (the house "rise through a mask" entry and "sink back
   into the mask" exit) collided with the line below or overflowed their card while the clip hid them.
@@ -36,6 +51,17 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 - **Seen again (brands/quantoxt-inc, 2026-11-07), circular clip:** a `drain()` whose shrinking circle clips the old scene
   (FIXED. on ink) reported a collision with the next scene's sheet title for 0.33s. **Workaround (brand only):** the old
   scene's text is drawn with `{ solid: false }` once the drain starts. A path-aware `L.clip` would cover it.
+- **Fix:** `L.clip(g, shape, draw, { cover })` in `lib/layout.js`: rect, rounded rect (measured square), circle or convex points, nested,
+  through the current transform. An anchor drawn inside keeps its full box (`at()` and the cursor read that) and gets `vis`, the visible part.
+  `check.mjs` and `pge/check.mjs` judge `vis`; speeds use the full box, so cutting makes no false `streak`. `{ cover: true }` is for a clipped scene that
+  paints over the one below (flood, drain, slash). New failure `clipped`: text at rest with 10% or more of its width or height cut off,
+  so hiding overflow behind a clip can't hide a real bug. The template uses `L.clip` for its line masks.
+- **Verified (fix):** `lib/clip.test.mjs`, 7 tests, all failing before the fix. On a scratch copy of massive-barbecue with its workaround off:
+  16 (vertical) and 19 (square) failures; with `L.clip` in its `masked()` helper: 0 and 0, same 95 anchors. The chris-dev copy passes with
+  `L.clip` + `cover`, but the finished film also passes with its workaround off, so it proves no regression, not the fix: the slash and
+  circle cases are proven by the unit tests. Five films' `check.mjs` output is unchanged, both image jobs pass, and the template's 540 scan
+  frames are identical (framemd5).
+- **Limits:** a bare `g.clip()` is still invisible to the checks. Finished films keep their workarounds.
 
 ---
 

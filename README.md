@@ -85,6 +85,7 @@ node holds.mjs --dir brands/<brand>                           # one-frame pops +
 node render-parallel.mjs --dir brands/<brand> --scan --from 12 --dur 2   # check one fix fast
 node holds.mjs --dir brands/<brand> --file out/scan_12.00-14.00.mp4     # (window: never the gate)
 node check.mjs --dir brands/<brand>                           # clicks on target, no overflow, nothing cut off
+node voice.mjs --dir brands/<brand> --dry                     # voiceover: cost first, then without --dry (once: node voice.mjs --setup)
 node finalize.mjs --dir brands/<brand> --all-formats          # mix, −14 LUFS, final + posting copy
 ```
 

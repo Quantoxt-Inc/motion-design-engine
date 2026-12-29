@@ -18,7 +18,7 @@ MOTION DESIGN/
     holds.mjs               # pop + dead-hold analysis (pure; used by holds.mjs)
     texture.js              # grain (seeded tiles, pure in t) + vignette for flat colour
     transitions.js          # flood / drain / wipe / blinds / dissolve / coverRadius / fitText: an object becomes the next scene
-    layout.js               # named anchors through the canvas transform, prepare/at, wrap + spans, frameExtents (bleed)
+    layout.js               # named anchors through the canvas transform, clip (masks the checks understand), prepare/at, wrap + spans, frameExtents (bleed)
     recipes.js              # scene recipes from our films: maskedLine, typeOn, floodWord, typeWall, riffle, statFill, shrinkInto (gallery: docs/recipes/)
     device.js               # real 3D phone/tablet/laptop with a screenshot on it (Three.js → the film's canvas); pure, holds free
     cursor.js               # cursorAt(): cursor driven by anchors, lands early and at rest; ring() + ripple()
@@ -26,9 +26,9 @@ MOTION DESIGN/
     checks.mjs              # geometry + choreo-easing rules over anchors (pure; used by check.mjs)
     gate.mjs                # check results + film fingerprint; primary-render review state; what blocks a full render
     package.json            # {"type":"module"}: Node reads lib/*.js as ES modules (tests); browsers ignore it
-    *.test.mjs              # holds, layout/cursor/checks, type/hinge (part of `npm test`)
+    *.test.mjs              # holds, layout/cursor/checks, clip, type/hinge (part of `npm test`)
   revise.mjs                # revision runs: baseline / changed (pixel hashes prove what moved) / done / list, for films and image jobs
-  opencode.json             # OpenCode in this folder: film agents' model + variant "high" (Claude's --effort medium is in studio/terminal.mjs)
+  opencode.json             # OpenCode in this folder: film agents' model + variant "high" (Claude's model and effort, Opus 5.6 high, are in studio/terminal.mjs)
   package.json              # deps (node-pty, ws, xterm, playwright), `npm run studio`, `npm test`; Node >= 20
   studio.mjs                # web UI server: `npm run studio` → 127.0.0.1:4321. Briefs → _raw/<slug>.md, Start film,
                             # gates + approvals, agent terminals (websocket), Library media. Endpoint list in its header
@@ -105,6 +105,8 @@ MOTION DESIGN/
   finalize.mjs              # mix (music.wav + sfx.wav if no mix.wav) + two-pass loudnorm −14 LUFS
                             # + mux + ebur128 confirm + CRF-20 posting copy
                             # → out/<brand>-<format>-<W>x<H>.mp4 (+ -posting); --all-formats = every silent_*.mp4
+  voice.mjs                 # voiceover: voice.json → ElevenLabs (lib/voice.mjs) → out/voice.wav + voice.timing.json; --setup, --account,
+                            # --voices, --dry. Takes cached in out/voice/. Key in ~/.config/motion-studio/, never in the repo
   beats.py                  # measure a supplied track → beats.json (librosa)
   sfx.mjs                   # synthesize click/pop/thump/whoosh → sfx.wav
   prompts/critique-pass.txt # the watch-your-own-frames scoring prompt
