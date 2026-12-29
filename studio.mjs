@@ -19,7 +19,8 @@
 //   GET    /api/films/:slug/terminal  session status + recent output
 //   DELETE /api/films/:slug/terminal  kill the session
 //   GET  /api/dashboard      needs you (shotlist and primary-render OKs, edited briefs, failed agents) · running agents · recent films
-//   GET  /api/agents         running sessions + every film's session history (Claude and OpenCode sessions resume)
+//   GET  /api/agents/list    the coding agents to pick from, with which are installed (?fresh looks again)
+//   GET  /api/agents         running sessions + every film's session history (most agents' sessions resume, see studio/agents.mjs)
 //   GET  /api/films/:slug/terminal/log  the film's transcript as plain text: Claude sessions from their own records
 //                                       (~/.claude/projects), others from terminal.log (escape codes stripped)
 //   GET  /api/films/:slug/terminal/history  this film's agent sessions, newest first (the run page's Resume)
@@ -52,6 +53,7 @@ import { scaffold, gates, shotlist, approveShotlist, revokeShotlist, approvePrim
 import { editsRoute } from './studio/edits.mjs';
 import { refsRoute } from './studio/refs.mjs';
 import { createTerminals } from './studio/terminal.mjs';
+import { createAgentList } from './studio/agents.mjs';
 import { library, brand, mediaFile } from './studio/library.mjs';
 import { filmTranscript } from './studio/transcript.mjs';
 import { pgeApi, pgeMedia } from './pge/studio/api.mjs';
@@ -60,6 +62,7 @@ import { threeApi, threeMedia } from './3d/studio/api.mjs';
 import * as three from './3d/studio/jobs.mjs';
 import { createLive } from './3d/studio/live.mjs';
 import { sendFile } from './studio/send-file.mjs';
+import { createGate, lanAddress, pairPage } from './studio/lan.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const RAW = join(ROOT, '_raw'), TEMPLATE = join(RAW, 'brief-template.md'), UI = join(ROOT, 'studio');
@@ -94,7 +97,10 @@ try {
 }
 // Live 3D previews: each job on a port of its own, so its code can't reach the studio.
 const live = createLive({ root: ROOT, studio: [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`] });
-const sameOrigin = (origin) => origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}`;
+// --lan: the same studio on this computer's Wi-Fi address too, behind a code (studio/lan.mjs).
+const LAN = argv.includes('--lan') ? lanAddress() : null, gate = LAN && createGate({ port: PORT });
+const liveLan = LAN && createLive({ root: ROOT, host: LAN, studio: [`http://${LAN}:${PORT}`], allows: gate.allows });
+const sameOrigin = (origin) => origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}` || (!!LAN && origin === `http://${LAN}:${PORT}`);
 
 const send = (res, code, body, type = 'application/json') =>
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }).end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -109,11 +115,12 @@ function readBody(req) {
   });
 }
 
+const agentList = createAgentList();
 async function api(req, res, path) {
   if (path.startsWith('/api/pge/'))
     return pgeApi(req, res, path, { root: ROOT, send, readBody, sameOrigin, validSlug, terminals: pgeTerminals, ptyError, plainLog });
   if (path.startsWith('/api/3d/'))
-    return threeApi(req, res, path, { root: ROOT, send, readBody, sameOrigin, validSlug, terminals: threeTerminals, ptyError, plainLog, live });
+    return threeApi(req, res, path, { root: ROOT, send, readBody, sameOrigin, validSlug, terminals: threeTerminals, ptyError, plainLog, live: req.lan ? liveLan : live });
   if (path === '/api/template' && req.method === 'GET') return send(res, 200, await readFile(TEMPLATE, 'utf8'), 'text/markdown; charset=utf-8');
 
   if (path === '/api/briefs' && req.method === 'GET') {
@@ -142,6 +149,8 @@ async function api(req, res, path) {
       finished: lib.slice(0, 4).map((b) => ({ slug: b.slug, title: b.title, cover: b.cover, count: b.count, versions: b.versions.length, updated: b.updated })),
       terminal: terminals ? null : ptyError });
   }
+  // The agents to pick from, and which are installed. ?fresh looks again now.
+  if (path === '/api/agents/list' && req.method === 'GET') return send(res, 200, { agents: await agentList({ fresh: new URL(req.url, 'http://x').searchParams.has('fresh') }) });
   if (path === '/api/agents' && req.method === 'GET') {
     const list = await Promise.all((await films(ROOT)).map(async (slug) => ({ slug, title: await titleOf(slug), version: splitVersion(ROOT, slug).version, history: history(slug) })));
     return send(res, 200, { live: terminals?.live() ?? [], films: list, terminal: terminals ? null : ptyError });
@@ -327,8 +336,9 @@ async function media(req, res, path) {
 // DNS rebinding guard: a foreign site whose name resolves to 127.0.0.1 would otherwise be "same-origin"
 // and could read briefs or terminal output. Only our own host names are answered.
 const ownHost = (host) => host === `127.0.0.1:${PORT}` || host === `localhost:${PORT}`;
-const server = createServer(async (req, res) => {
-  if (!ownHost(req.headers.host)) return send(res, 421, 'Unknown host', 'text/plain');
+const lanHost = (host) => host === `${LAN}:${PORT}`;
+const serve = async (req, res) => {
+  if (!(req.lan ? lanHost : ownHost)(req.headers.host)) return send(res, 421, 'Unknown host', 'text/plain');
   try {
     const path = new URL(req.url, 'http://x').pathname;
     if (path.startsWith('/api/')) return await api(req, res, path);
@@ -347,16 +357,30 @@ const server = createServer(async (req, res) => {
     console.error(err);
     return send(res, 500, { error: 'Server error, see the terminal.' });
   }
+};
+const server = createServer(serve);
+// A device on the Wi-Fi sees the code page and nothing else until it has typed the code.
+const lanServer = LAN && createServer(async (req, res) => {
+  req.lan = true;
+  if (gate.allows(req)) return serve(req, res);
+  if (!lanHost(req.headers.host)) return send(res, 421, 'Unknown host', 'text/plain');
+  let state = null;
+  if (req.method === 'POST' && req.url === '/pair') {
+    if (req.headers.origin && !sameOrigin(req.headers.origin)) return send(res, 403, 'Refused', 'text/plain');
+    state = gate.check(new URLSearchParams(await readBody(req).catch(() => '')).get('code'));
+    if (state === 'ok') { console.log(`a device at ${req.socket.remoteAddress} opened the studio`); return res.writeHead(303, { location: '/', 'set-cookie': gate.cookie }).end(); }
+  }
+  return send(res, state === 'wait' ? 429 : 401, pairPage(state), 'text/html; charset=utf-8');
 });
 
 // Live terminal stream. Browsers always send Origin on a websocket, so a missing or foreign one is refused.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-server.on('upgrade', (req, socket, head) => {
+const upgrade = (req, socket, head) => {
   const m = new URL(req.url, 'http://x').pathname.match(/^\/api\/(films|pge\/jobs|3d\/jobs)\/([^/]+)\/terminal\/ws$/);
   const term = { 'pge/jobs': pgeTerminals, '3d/jobs': threeTerminals }[m?.[1]] ?? terminals;   // image jobs, 3D jobs or films
   let slug = null;
   try { slug = m && decodeURIComponent(m[2]); } catch {}
-  if (!term || !validSlug(slug) || !sameOrigin(req.headers.origin) || !ownHost(req.headers.host)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+  if (!term || !validSlug(slug) || !sameOrigin(req.headers.origin) || !(req.lan ? lanHost(req.headers.host) && gate.allows(req) : ownHost(req.headers.host))) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
     const out = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
     const detach = term.attach(slug, { data: (d) => out({ t: 'o', d }), exit: (s) => out({ t: 'x', session: s }) });
@@ -368,18 +392,22 @@ server.on('upgrade', (req, socket, head) => {
     });
     ws.on('close', detach);
   });
-});
+};
+server.on('upgrade', upgrade);
+lanServer?.on('upgrade', (req, socket, head) => { req.lan = true; upgrade(req, socket, head); });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { terminals?.killAll(); pgeTerminals?.killAll(); threeTerminals?.killAll(); process.exit(0); });
 
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}`;
   console.log(`Studio running at ${url}  (Ctrl+C to stop)`);
+  if (argv.includes('--lan') && !LAN) console.log('No Wi-Fi address found, so it is only on this computer.');
+  lanServer?.listen(PORT, LAN, () => console.log(`On your phone (same Wi-Fi):  http://${LAN}:${PORT}   code: ${gate.code}\nAnyone with the code can run commands on this computer. Use it on Wi-Fi you trust.`));
   if (!argv.includes('--no-open')) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
     spawn(opener, [url], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).on('error', () => {}).unref();
   }
 });
-server.on('error', (err) => {
+for (const s of [server, lanServer]) s?.on('error', (err) => {
   console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is busy. Try: node studio.mjs --port ${PORT + 1}` : err.message);
   process.exit(1);
 });

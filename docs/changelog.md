@@ -12,6 +12,15 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 - Gates: the human approves a look, the checks pass on the current files, then `export.mjs` fills `out/delivery/`.
 - Own `package.json` with Three.js 0.188.0. `lib/device.js` stays on 0.169.0, so device mockups don't change.
 
+### Pick your coding agent, and the studio on your phone
+- Codex, Gemini CLI, Copilot CLI, Qwen Code, Mistral Vibe, Goose, Droid, Kiro CLI and Auggie join Claude Code and OpenCode, each in `studio/agents.mjs`.
+  One button shows the agent you're on and opens the others; the ones not installed list their install command. A custom command still works.
+- Codex sessions are found by their first message and resume, like OpenCode's. Copilot, Vibe and Goose resume by an id the studio picks.
+  Gemini, Qwen, Droid, Kiro and Auggie start fresh each time.
+- Claude agents run at low effort (was high), resumed sessions too: `CLAUDE_EFFORT` in `studio/agents.mjs`.
+- `node studio.mjs --lan` opens the studio on your Wi-Fi, behind a code (`studio/lan.mjs`). The live 3D preview is behind it too.
+- **Save brief** is no longer greyed out on a brief with no name: it takes you to the name.
+
 ### 3D in the studio
 - New **3D** section: a short brief, three looks to pick from (stills and live), revision notes, and the delivery as downloads or zips.
 - The pick covers the stills you saw: a look rendered again in the meantime has to be opened again. If the job's look changes later, it asks again.

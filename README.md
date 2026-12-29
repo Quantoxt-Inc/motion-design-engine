@@ -1,6 +1,6 @@
 # Motion design factory
 
-Brand films rendered from code. You write a brief, a coding agent (Claude Code or OpenCode)
+Brand films rendered from code. You write a brief, a coding agent (Claude Code, Codex, OpenCode or another)
 builds the film as an HTML canvas page that is a pure function of time, and the factory
 renders it frame by frame to MP4 with synthesized music and SFX, loudness-normalized for posting.
 
@@ -22,7 +22,7 @@ Agents can start from the proven moves in `lib/recipes.js` (`docs/recipes/sheet.
 | **ffmpeg + ffprobe** | encoding, audio mix, loudness, Library metadata | `ffmpeg -version` |
 | **C/C++ build tools + Python 3** (`gcc`, `g++`, `make`, `python3`) | builds `node-pty`, the studio's terminal | `gcc --version` |
 | **Playwright Chromium** | the renderers drive headless Chromium | installed by `npx playwright install chromium` |
-| **An agent CLI**: [Claude Code](https://code.claude.com) and/or [OpenCode](https://opencode.ai), logged in | builds the films | `claude --version`, `opencode --version` |
+| **An agent CLI**: any of [Claude Code](https://code.claude.com), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai), Gemini CLI, Copilot CLI, Qwen Code, Mistral Vibe, Goose, Droid, Kiro CLI or Auggie, logged in | builds the films | the studio's agent picker shows which are installed |
 | *Optional:* Python packages `numpy`, `librosa` | only for `beats.py` (beat grid from a supplied music track) | `python3 -c "import librosa"` |
 
 Tested on Linux. macOS should work; Windows is untested.
@@ -49,7 +49,7 @@ npm run studio        # → http://127.0.0.1:4321 (opens your browser; --no-open
 1. **Home → New brief.** The form is generated from `_raw/brief-template.md`. Fill in what you know;
    every pick list has an "Agent decides" option. Save writes `_raw/<brand>.md`.
 2. **Start film.** Scaffolds `brands/<brand>/` from `brands/_template/` and opens the agent page.
-3. **Run agent.** Pick Claude, OpenCode or a custom command. It runs in a real terminal on your
+3. **Run agent.** Pick an agent, or type a custom command. It runs in a real terminal on your
    machine, in this folder, with the prompt `follow brands/<brand>/docs/brief.md`. Answer its
    questions in the pane. (OpenCode fills the prompt in; press Enter to send it.)
 4. **Approve the shotlist.** Home shows what needs you. Read the shotlist on the film page and approve
@@ -64,7 +64,10 @@ npm run studio        # → http://127.0.0.1:4321 (opens your browser; --no-open
 `brands/<brand>-v2/` from the new brief, carrying over v1's assets and style guide, and runs the
 pipeline again. v1 stays as delivered; the Library shows both under the same brand.
 
-**Agents** lists every session per film. Claude and OpenCode sessions can be resumed, even after
+**On your phone:** `node studio.mjs --lan` also opens the studio on your Wi-Fi and prints its address and a code. A device has
+to type the code once per run. Anyone with it can run commands on this computer, and it is plain http, so use it on Wi-Fi you trust.
+
+**Agents** lists every session per film. Claude, Codex, OpenCode, Copilot, Vibe and Goose sessions can be resumed, even after
 restarting the studio.
 
 Without the studio, open the project in Claude Code and say `follow _raw/<brand>.md`. The
@@ -103,7 +106,7 @@ render three looks, pick one, then download the delivery. Set it up once with `c
 AGENTS.md               rules every film follows (render contract, look, motion, sound, critique loop)
 3d/                     the 3D engine (interactive objects, stills, loops): see 3d/README.md
 pge/                    the image engine (stills, posters, carousels): see pge/README.md
-studio.mjs, studio/     the web UI and its server (local only: binds 127.0.0.1)
+studio.mjs, studio/     the web UI and its server (this computer only, unless started with --lan)
 render*.mjs, shots.mjs, finalize.mjs, sfx.mjs, beats.py, lib/   the engine, shared by all films
 brands/_template/       scaffold for a new film
 brands/<brand>/         one film each: not in git

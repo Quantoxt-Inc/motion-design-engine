@@ -20,13 +20,14 @@ export function liveFile(root, dir, path) {
   return null
 }
 
-// studio: the origins that may show the preview in a frame.
-export function createLive({ root, studio = [] }) {
+// studio: the origins that may show the preview in a frame. host: the address to listen on; allows(req): who may see it.
+export function createLive({ root, studio = [], host = '127.0.0.1', allows = () => true }) {
   const running = new Map()
   const start = (dir) => new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {
       const no = (code) => res.writeHead(code).end()
-      if (req.headers.host !== `127.0.0.1:${server.address().port}`) return no(421)
+      if (req.headers.host !== `${host}:${server.address().port}`) return no(421)
+      if (!allows(req)) return no(401)
       if (req.method !== 'GET') return no(405)
       try {
         const file = liveFile(root, dir, decodeURIComponent(new URL(req.url, 'http://x').pathname))
@@ -35,7 +36,7 @@ export function createLive({ root, studio = [] }) {
       } catch { if (!res.headersSent) no(404) }
     })
     server.on('error', reject)
-    server.listen(0, '127.0.0.1', () => { server.unref(); resolve(`http://127.0.0.1:${server.address().port}/3d/lib/page.html`) })
+    server.listen(0, host, () => { server.unref(); resolve(`http://${host}:${server.address().port}/3d/lib/page.html`) })
   })
   /** The preview's address, started on first use. */
   return async (dir) => {
