@@ -263,6 +263,8 @@ Use the **motion-reel** skill. Go all out.
 - [ ] Yes, my script: ____
 - [ ] Agent decides
 
+**Voice (ElevenLabs voice name or ID):** ____
+
 ---
 
 ## 9. Deliverables

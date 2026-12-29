@@ -7,6 +7,23 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased (towards v1.0.0, the first skill-pinned tag)
 
+### Voiceover (ElevenLabs)
+- `voice.mjs` + `lib/voice.mjs`: `voice.json` (lines with times) → `out/voice.wav` and `voice.timing.json` (every word on the film's clock). Takes are
+  cached, so only changed lines cost credits; `--dry` shows the cost; a run over 2000 characters needs `--max`. A line that runs into the next one fails.
+- The key is saved by the human with `node voice.mjs --setup`, in `~/.config/motion-studio/`: outside the repo, which is public and served to the render page.
+- `--audition <ids>`: the film's first line in up to 4 voices, for the human to pick by ear. The agent shortlists, it never chooses alone.
+- `finalize.mjs` lays the voice 3 LU over the bed and dips the bed about 10 dB while someone speaks. Films with no voice come out byte-identical.
+- `voice.timing.json` is part of the gates' fingerprint; revisions carry the takes along; the brief asks which voice.
+
+### Claude agents run on Opus 5.6 at high effort
+- `studio/terminal.mjs` passes `--model claude-opus-5-6 --effort high` on every start and resume, for films and images. Before: medium effort and
+  whatever model the person's own Claude settings named.
+
+### Checks understand clips (E-OPEN-3)
+- `L.clip(g, shape, draw, { cover })` in `lib/layout.js`: masked words are judged by the part that shows, in film and image checks. Films no longer
+  need their own workaround. New `clipped` failure: text resting partly cut off by its clip. Template line masks use it, and its title and small
+  line are now anchored. Films that don't call `L.clip` check exactly as before.
+
 ### Portable skill scaffold (`skill/motion-reel/`)
 - New source of truth for the distributable skill: `SKILL.md` (pipeline with `$MOTION_ENGINE` paths,
   films in the user's `./motion/<name>/`, chat approvals instead of the studio), `engine.lock` (pinned tag),

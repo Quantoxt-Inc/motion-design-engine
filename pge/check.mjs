@@ -37,10 +37,11 @@ try {
         const flat = Math.max(...bins.values()) / (px.length / 16);
         const lum = (r, g2, b) => { const l = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * l(r) + 0.7152 * l(g2) + 0.0722 * l(b); };
         const anchors = window.LAYOUT.live().map((a) => {
-          const out = { name: a.name, x: a.x, y: a.y, w: a.w, h: a.h, cx: a.cx, cy: a.cy, parent: a.parent, bleed: a.bleed, solid: a.solid, size: a.size, contrast: a.contrast };
-          if (a.contrast && a.w >= 2 && a.h >= 2) {
-            const x0 = Math.max(0, Math.floor(a.x)), y0 = Math.max(0, Math.floor(a.y));
-            const x1 = Math.min(c.width, Math.ceil(a.x + a.w)), y1 = Math.min(c.height, Math.ceil(a.y + a.h));
+          const out = { name: a.name, x: a.x, y: a.y, w: a.w, h: a.h, cx: a.cx, cy: a.cy, parent: a.parent, bleed: a.bleed, solid: a.solid, vis: a.vis, on: a.on, under: a.under, size: a.size, contrast: a.contrast };
+          const v = a.vis ?? a;   // inside L.clip, only the visible part has pixels to measure
+          if (a.contrast && v.w >= 2 && v.h >= 2) {
+            const x0 = Math.max(0, Math.floor(v.x)), y0 = Math.max(0, Math.floor(v.y));
+            const x1 = Math.min(c.width, Math.ceil(v.x + v.w)), y1 = Math.min(c.height, Math.ceil(v.y + v.h));
             const lums = [];
             const step = Math.max(1, Math.floor(Math.sqrt((x1 - x0) * (y1 - y0) / 40000)));
             for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {

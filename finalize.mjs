@@ -12,6 +12,8 @@
 //
 // Audio source, first that exists:
 //   --audio FILE  |  out/mix.wav  |  out/music.wav (+ out/sfx.wav mixed on top, if present)
+// out/voice.wav (voice.mjs), if present, goes over whichever of the last two was used: 3 LU above the bed, which dips
+// while someone speaks. So never bake the voice into mix.wav. voice.json "gain" (dB) nudges it. --audio FILE is used as it is.
 // Relative --video/--audio paths resolve against --dir.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -53,11 +55,16 @@ function outputs(video) {
 }
 
 // 1 · Pick or build the audio
+const VOICE = join(DIR, 'out/voice.wav'), spoken = existsSync(VOICE) && !sarg('audio');
+if (existsSync(VOICE) && sarg('audio')) console.warn('WARNING: --audio is used as it is, out/voice.wav is not added');
+if (!existsSync(VOICE) && existsSync(join(DIR, 'voice.json'))) die('voice.json has lines but out/voice.wav is missing: run voice.mjs first');
 let AUDIO = sarg('audio') ? inDir(sarg('audio')) : join(DIR, 'out/mix.wav');
 if (!existsSync(AUDIO)) {
   const music = join(DIR, 'out/music.wav'), sfx = join(DIR, 'out/sfx.wav');
-  if (!existsSync(music)) die(`no audio: expected ${AUDIO} or ${music}`);
-  if (existsSync(sfx)) {
+  if (!existsSync(music)) {
+    if (!spoken) die(`no audio: expected ${AUDIO} or ${music}`);
+    AUDIO = existsSync(sfx) ? sfx : null;   // voice with no music is a real choice
+  } else if (existsSync(sfx)) {
     // sfx.mjs writes mono: spread it to both channels, sum without auto-normalizing
     ff(['-y', '-i', music, '-i', sfx, '-filter_complex',
       '[1]aformat=channel_layouts=stereo[s];[0][s]amix=inputs=2:normalize=0:duration=first[m]',
@@ -65,6 +72,23 @@ if (!existsSync(AUDIO)) {
     console.log(`mixed music + sfx → ${PREMIX}`);
     AUDIO = PREMIX;
   } else AUDIO = music;
+}
+
+// 1b · Voice over the bed. Float samples, so the sum can't clip before loudnorm brings it down.
+if (spoken) {
+  const lufs = (f) => { const s = ff(['-i', f, '-af', 'ebur128', '-f', 'null', '-'], 'measure'); return Number(s.slice(s.lastIndexOf('Summary:')).match(/I:\s*(-?[\d.]+) LUFS/)?.[1] ?? -70); };
+  let nudge = 0;
+  try { nudge = Number(JSON.parse(readFileSync(join(DIR, 'voice.json'), 'utf8')).gain ?? 0) || 0; } catch {}
+  const v = lufs(VOICE), bed = AUDIO ? lufs(AUDIO) : -70, out = join(DIR, 'out/voicemix.wav');
+  if (v <= -69) die('out/voice.wav is silent: run voice.mjs again');
+  const gain = (bed > -69 ? bed + 3 : -17) - v + nudge;
+  if (AUDIO) ff(['-y', '-i', AUDIO, '-i', VOICE, '-filter_complex',
+    `[0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[b];[1]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${gain.toFixed(2)}dB,asplit[v][k0];`
+    + `[k0]volume=${(-20 - (v + gain)).toFixed(2)}dB[k];[b][k]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=400[d];[d][v]amix=inputs=2:normalize=0:duration=longest[m]`,
+    '-map', '[m]', '-c:a', 'pcm_f32le', out], 'voice mix');
+  else ff(['-y', '-i', VOICE, '-af', `aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${gain.toFixed(2)}dB`, '-c:a', 'pcm_f32le', out], 'voice');
+  console.log(`voice over ${AUDIO ? basename(AUDIO) : 'silence'} (${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB) → ${out}`);
+  AUDIO = out;
 }
 
 // 2 · Pass 1: measure

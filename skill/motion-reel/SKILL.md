@@ -63,7 +63,7 @@ tool and re-run. It never installs anything with sudo itself.
 6. **Build + animatic.** `index.html` with `window.seek(t)` + `window.ready`
    (explicit font loads + image decodes). Start from the template's `index.html`:
    camera transform in design units, scenes as `{from,to,draw}`, anchors from the engine's
-   `lib/layout.js` (`L.anchor`/`L.text`), clicks as `{ t, target }` driven by `lib/cursor.js`, swaps and counters
+   `lib/layout.js` (`L.anchor`/`L.text`, masks through `L.clip`), clicks as `{ t, target }` driven by `lib/cursor.js`, swaps and counters
    from `lib/type.js`, `window.EVENTS`/`TRANSFORMS` from the same constants. Springs from `lib/motion.js`.
    One motif object carries transitions; all exits one direction; overlap entries
    with exits. (`./lib/…` imports resolve through the engine — the renderers serve the
