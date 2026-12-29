@@ -92,10 +92,15 @@ node finalize.mjs --dir brands/<brand> --all-formats          # mix, −14 LUFS,
 Always pass `--dir`: without it, scripts work on the current folder. Finished films are named
 `brands/<brand>/out/<brand>-<format>-<W>x<H>.mp4` (plus `-posting.mp4`).
 
+### 3D objects (`3d/`)
+
+Interactive 3D objects, stills and transparent loops from one file. No studio screens yet: run it by hand, see `3d/README.md`.
+
 ## Layout
 
 ```
 AGENTS.md               rules every film follows (render contract, look, motion, sound, critique loop)
+3d/                     the 3D engine (interactive objects, stills, loops): see 3d/README.md
 pge/                    the image engine (stills, posters, carousels): see pge/README.md
 studio.mjs, studio/     the web UI and its server (local only: binds 127.0.0.1)
 render*.mjs, shots.mjs, finalize.mjs, sfx.mjs, beats.py, lib/   the engine, shared by all films

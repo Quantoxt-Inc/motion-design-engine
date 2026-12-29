@@ -1,0 +1,15 @@
+{
+  "outputs": ["images", "video", "interactive"],
+  "background": "background",
+  "looks": [
+    { "name": "chrome", "material": "chrome" },
+    { "name": "clay", "material": "clay", "color": "brand" },
+    { "name": "glass", "material": "glass" }
+  ],
+  "views": [
+    { "name": "front", "turn": -30, "tilt": 16 },
+    { "name": "low", "turn": 28, "tilt": -14 }
+  ],
+  "image": { "w": 1, "h": 1, "sizes": [2048, 1024, 512] },
+  "loop": { "seconds": 4, "fps": 30, "w": 1080, "h": 1080 }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "motion-design-3d",
+  "private": true,
+  "type": "module",
+  "description": "3D engine of the motion design factory. Own Three.js version, separate from lib/device.js.",
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.188.0"
+  }
+}

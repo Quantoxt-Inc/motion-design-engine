@@ -7,6 +7,12 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased (towards v1.0.0, the first skill-pinned tag)
 
+### 3D engine (`3d/`)
+- New engine for 3D objects. One `object.js` gives stills, a transparent loop and an interactive piece. Tools: `render`, `approve`, `check`, `export`, `preview`.
+- Gates: the human approves a look, the checks pass on the current files, then `export.mjs` fills `out/delivery/`.
+- Own `package.json` with Three.js 0.188.0. `lib/device.js` stays on 0.169.0, so device mockups don't change.
+- No studio screens yet.
+
 ### Voiceover (ElevenLabs)
 - `voice.mjs` + `lib/voice.mjs`: `voice.json` (lines with times) → `out/voice.wav` and `voice.timing.json` (every word on the film's clock). Takes are
   cached, so only changed lines cost credits; `--dry` shows the cost; a run over 2000 characters needs `--max`. A line that runs into the next one fails.

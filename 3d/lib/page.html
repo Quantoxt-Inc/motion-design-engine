@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D job</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}#stage{height:100%}</style>
+<div id="stage"></div>
+<script type="importmap">
+{ "imports": { "three": "/3d/node_modules/three/build/three.module.js", "three/addons/": "/3d/node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+// The job's folder is served at /, the factory behind it. ?render: exact frames for the tools. ?paused: live, but the tools step it.
+import { createStage, mountStage } from '/3d/lib/stage.js'
+const read = (f) => fetch(f).then((r) => r.json())
+const query = new URLSearchParams(location.search)
+const host = document.getElementById('stage')
+window.ready = (async () => {
+  const [{ default: build }, job, content] = await Promise.all([import('/object.js'), read('/job.json'), read('/content.json')])
+  const options = { job, content, base: location.origin + '/', look: query.get('look') ?? job.look }
+  if (!query.has('render')) {
+    document.body.style.background = content.color?.[job.background] ?? job.background ?? '#fff'
+    window.live = await mountStage(host, build, { ...options, paused: query.has('paused'), reflections: query.has('paused') && !query.has('sharp') ? 64 : 512 })
+    return
+  }
+  const canvas = host.appendChild(document.createElement('canvas'))
+  window.stage = await createStage(canvas, build, options)
+})()
+</script>
