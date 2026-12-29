@@ -45,13 +45,16 @@ const PARENT_SESSION_ENV = ['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE
 // base: the folder jobs live in ('brands' for films, 'pge/jobs' for image jobs).
 // note: one more sentence for the agent (e.g. "this job already has work in it"), appended to the prompt.
 // target: the file to follow, under the job (default docs/brief.md; a revision run follows docs/revisions.md).
+// A session is named after its job and the engine that makes it: advert-video, advert-image, advert-3d.
+const ENGINE = { brands: 'video', 'pge/jobs': 'image', '3d/jobs': '3d' };
+export const sessionName = (slug, base) => (!ENGINE[base] || slug.endsWith(`-${ENGINE[base]}`) ? slug : `${slug}-${ENGINE[base]}`);
 export function command(runner, slug, custom, { agentSession, resume, base = 'brands', note, target = 'docs/brief.md' } = {}) {
-  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, a = agent(runner);
+  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, a = agent(runner), name = sessionName(slug, base);
   if (a) {
     if (resume && !a.resume) return null;
-    const args = resume ? a.resume(resume) : a.start(prompt, { id: agentSession, slug });
+    const args = resume ? a.resume(resume) : a.start(prompt, { id: agentSession, name });
     // Shown to people: without the bookkeeping (the id we chose and the session's name).
-    const ours = (x) => !resume && (x === agentSession || x === slug);
+    const ours = (x) => !resume && (x === agentSession || x === name);
     const shown = args.filter((x, i) => !ours(x) && !ours(args[i + 1])).map((x) => (x === prompt ? `"${x}"` : x));
     return { file: a.bin, args, label: [a.bin, ...shown].join(' ') };
   }

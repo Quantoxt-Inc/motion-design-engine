@@ -17,6 +17,7 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
   One button shows the agent you're on and opens the others; the ones not installed list their install command. A custom command still works.
 - Codex sessions are found by their first message and resume, like OpenCode's. Copilot, Vibe and Goose resume by an id the studio picks.
   Gemini, Qwen, Droid, Kiro and Auggie start fresh each time.
+- Claude and Copilot sessions are named after the job and its engine: `advert-video`, `advert-image`, `advert-3d`.
 - Claude agents run at low effort (was high), resumed sessions too: `CLAUDE_EFFORT` in `studio/agents.mjs`.
 - `node studio.mjs --lan` opens the studio on your Wi-Fi, behind a code (`studio/lan.mjs`). The live 3D preview is behind it too.
 - **Save brief** is no longer greyed out on a brief with no name: it takes you to the name.

@@ -26,7 +26,7 @@ a local terminal. Everything runs on localhost.
   start the agent: you pick and click). The film page has an agent strip at the top (Run agent / Open terminal)
   and the copyable command. `#/agents` lists every session (see History and resume).
 - **Run agent** has three options:
-  1. **Claude** (default): `claude --session-id <uuid> --name <slug> "follow brands/<slug>/docs/brief.md"`
+  1. **Claude** (default): `claude --session-id <uuid> --name <slug>-video "follow brands/<slug>/docs/brief.md"`
   (2026-12-29: more agents were added, Codex first. The list and each one's options live in `studio/agents.mjs`.)
   2. **OpenCode**: `opencode --prompt "follow brands/<slug>/docs/brief.md"`
      (verified against opencode v2.0.16: `--prompt` opens the interactive TUI with the
@@ -72,7 +72,7 @@ a local terminal. Everything runs on localhost.
 - Every session is recorded in `brands/<slug>/out/agent-sessions.json` (newest 50): runner, command, start/end,
   exit code, and for Claude the `--session-id` we chose. A record with no end that isn't running was cut off by
   a studio restart ("interrupted").
-- Claude preset: `claude --session-id <uuid> --name <slug> "follow …"`. Resume: `claude --resume <uuid>`.
+- Claude preset: `claude --session-id <uuid> --name <slug>-video "follow …"`. Resume: `claude --resume <uuid>`.
 - OpenCode creates its session only when the first message is sent, and can't take an id we choose. So the
   studio watches for it: every 5s while the agent runs (and once at exit, for up to 30 min) it runs
   `opencode session list --format json`, and for each new session in the studio root that no film has

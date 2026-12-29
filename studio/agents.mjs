@@ -1,6 +1,6 @@
 // The coding agents the studio can start. Each one opens in a real terminal with the job's brief as its first message,
 // and stays open so it can ask questions. One entry here is all it takes to add another.
-// start(prompt, { id, slug }) → arguments. resume(id) → arguments, for agents that can continue a session by its id.
+// start(prompt, { id, name }) → arguments; name is the session's name, e.g. advert-3d. resume(id) → arguments, for agents that can continue a session by its id.
 // ids: 'ours' = we choose the session's id at the start; 'found' = the agent makes it, and the studio finds it afterwards.
 // Options checked against each agent's own docs on 2026-12-29. Codex, Claude and OpenCode were installed here; the rest weren't.
 import { execFile } from 'node:child_process';
@@ -17,7 +17,7 @@ const claudeSetup = ['--model', CLAUDE_MODEL, '--effort', CLAUDE_EFFORT];
 
 export const AGENTS = [
   { id: 'claude', name: 'Claude Code', by: 'Anthropic', bin: 'claude', ids: 'ours', url: 'https://code.claude.com', install: 'npm install -g @anthropic-ai/claude-code',
-    start: (p, { id, slug }) => ['--session-id', id, '--name', slug, ...claudeSetup, p], resume: (id) => ['--resume', id, ...claudeSetup] },
+    start: (p, { id, name }) => ['--session-id', id, '--name', name, ...claudeSetup, p], resume: (id) => ['--resume', id, ...claudeSetup] },
   { id: 'codex', name: 'Codex', by: 'OpenAI', bin: 'codex', ids: 'found', url: 'https://github.com/openai/codex', install: 'npm install -g @openai/codex',
     start: (p) => [p], resume: (id) => ['resume', id],
     hint: 'The first time, Codex asks if you trust this folder: answer it in the terminal.' },
@@ -28,7 +28,7 @@ export const AGENTS = [
     hint: 'OpenCode fills in the prompt: click the terminal and press Enter to send it.' },
   { id: 'gemini', name: 'Gemini CLI', by: 'Google', bin: 'gemini', url: 'https://geminicli.com', install: 'npm install -g @google/gemini-cli', start: (p) => ['-i', p] },
   { id: 'copilot', name: 'Copilot CLI', by: 'GitHub', bin: 'copilot', ids: 'ours', url: 'https://docs.github.com/en/copilot/how-tos/copilot-cli', install: 'npm install -g @github/copilot',
-    start: (p, { id }) => ['--session-id', id, '-i', p], resume: (id) => ['--session-id', id] },
+    start: (p, { id, name }) => ['--session-id', id, '--name', name, '-i', p], resume: (id) => ['--session-id', id] },
   { id: 'qwen', name: 'Qwen Code', by: 'Alibaba', bin: 'qwen', url: 'https://github.com/QwenLM/qwen-code', install: 'npm install -g @qwen-code/qwen-code@latest', start: (p) => ['-i', p] },
   { id: 'vibe', name: 'Mistral Vibe', by: 'Mistral', bin: 'vibe', ids: 'ours', url: 'https://github.com/mistralai/mistral-vibe', install: 'curl -LsSf https://mistral.ai/vibe/install.sh | bash',
     start: (p, { id }) => ['--session-id', id, p], resume: (id) => ['--resume', id] },
