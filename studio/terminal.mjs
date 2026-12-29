@@ -3,15 +3,16 @@
 // kept in brands/<slug>/out/terminal.log so a session is reviewable after exit, and every
 // session is recorded in brands/<slug>/out/agent-sessions.json (the Agents page's history).
 // Claude sessions are started with a known --session-id, so they can be resumed later,
-// even after a studio restart. OpenCode only creates its session when the first message is
+// even after a studio restart (Copilot, Vibe and Goose too). OpenCode and Codex only create theirs when the first message is
 // sent, so we watch for it: a new session in the studio's directory whose first message names
-// this film's brief is this film's. Then it resumes with `opencode --session <id>`.
+// this film's brief is this film's. Then it resumes by that id. The agents themselves are in studio/agents.mjs.
 // See docs/terminal-spec.md.
 import { appendFileSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { AGENTS, agent, codexFiles } from './agents.mjs';
 
 // How the studio asks OpenCode about its sessions (injected in tests).
 const run = promisify(execFile);
@@ -26,10 +27,10 @@ export const WATCH_EVERY = 5000, WATCH_FOR = 30 * 60 * 1000;
 
 export const LOG_CAP = 1024 * 1024;        // terminal.log: past this, the oldest half is dropped
 export const SCROLLBACK = 256 * 1024;      // in-memory replay for a reattaching browser
-export const RUNNERS = ['claude', 'opencode', 'custom'];
-export const HISTORY_CAP = 50;
+export const RUNNERS = [...AGENTS.map((a) => a.id), 'custom'];
+export const HISTORY_CAP = 50;              // agent-sessions.json keeps the newest 50 per film
 export const ENTER_AFTER = 150;
-const RESUMABLE = new Set(['claude', 'opencode']);              // agent-sessions.json keeps the newest 50 per film
+const resumable = (runner) => !!agent(runner)?.resume;
 // If the studio was started from inside a Claude Code session, these mark that session
 // (and carry its messaging token). An agent spawned here is its own session, so drop them.
 // User config like CLAUDE_CODE_USE_BEDROCK or ANTHROPIC_* passes through.
@@ -41,21 +42,19 @@ const PARENT_SESSION_ENV = ['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE
 // `bash -lc` so quoting and env expansion work as typed. `<brief>` expands to the brief path;
 // without it the path is appended. Claude gets a session id we choose (so it can be resumed)
 // and the film's name; `resume` continues an earlier Claude session instead.
-// Claude agents (films and images) run on Opus 5.6 at high effort, resumed ones too: both flags are passed on every start,
-// so the person's own Claude defaults don't change how films are made.
-export const CLAUDE_MODEL = 'claude-opus-5-6';
-export const CLAUDE_EFFORT = 'high';
-// OpenCode has no effort flag: its model and variant ("high") are set in the factory's opencode.json (project config,
-// read because agents run from the factory root). OpenCode 2 ignores OPENCODE_CONFIG/_CONTENT, so it can't be per-session.
 // base: the folder jobs live in ('brands' for films, 'pge/jobs' for image jobs).
 // note: one more sentence for the agent (e.g. "this job already has work in it"), appended to the prompt.
 // target: the file to follow, under the job (default docs/brief.md; a revision run follows docs/revisions.md).
 export function command(runner, slug, custom, { agentSession, resume, base = 'brands', note, target = 'docs/brief.md' } = {}) {
-  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, setup = ['--model', CLAUDE_MODEL, '--effort', CLAUDE_EFFORT];
-  if (runner === 'claude' && resume) return { file: 'claude', args: ['--resume', resume, ...setup], label: `claude --resume ${resume} --model ${CLAUDE_MODEL} --effort ${CLAUDE_EFFORT}` };
-  if (runner === 'claude') return { file: 'claude', args: ['--session-id', agentSession, '--name', slug, ...setup, prompt], label: `claude --model ${CLAUDE_MODEL} --effort ${CLAUDE_EFFORT} "${prompt}"` };
-  if (runner === 'opencode' && resume) return { file: 'opencode', args: ['--session', resume], label: `opencode --session ${resume}` };
-  if (runner === 'opencode') return { file: 'opencode', args: ['--prompt', prompt], label: `opencode --prompt "${prompt}"` };
+  const brief = `${base}/${slug}/${target}`, prompt = note ? `follow ${brief}. ${note}` : `follow ${brief}`, a = agent(runner);
+  if (a) {
+    if (resume && !a.resume) return null;
+    const args = resume ? a.resume(resume) : a.start(prompt, { id: agentSession, slug });
+    // Shown to people: without the bookkeeping (the id we chose and the session's name).
+    const ours = (x) => !resume && (x === agentSession || x === slug);
+    const shown = args.filter((x, i) => !ours(x) && !ours(args[i + 1])).map((x) => (x === prompt ? `"${x}"` : x));
+    return { file: a.bin, args, label: [a.bin, ...shown].join(' ') };
+  }
   if (runner === 'custom') {
     const text = typeof custom === 'string' ? custom.trim() : '';
     if (!text) return null;
@@ -86,7 +85,7 @@ export function appendLog(file, data, cap = LOG_CAP) {
 // revise(slug) → { target, prompt, note?, before? } or { status, error }: a { revision: true } request works through the job's
 // revision notes. It goes into the session already running if there is one, since an agent waiting for an OK is the usual case.
 // recheck(slug) → { line } or { status, error }: a { recheck: true } request runs the job's checks and render, no agent.
-export function createTerminals({ root, spawn, base = 'brands', guard = () => null, revise = () => ({ status: 400, error: 'Revisions aren’t set up here.' }), recheck: recheckFn = () => ({ status: 400, error: 'Not set up here.' }), logCap = LOG_CAP, scrollback = SCROLLBACK, opencode = opencodeCli, watchEvery = WATCH_EVERY, watchFor = WATCH_FOR }) {
+export function createTerminals({ root, spawn, base = 'brands', guard = () => null, revise = () => ({ status: 400, error: 'Revisions aren’t set up here.' }), recheck: recheckFn = () => ({ status: 400, error: 'Not set up here.' }), logCap = LOG_CAP, scrollback = SCROLLBACK, opencode = opencodeCli, codex = codexFiles(), watchEvery = WATCH_EVERY, watchFor = WATCH_FOR }) {
   const sessions = new Map();   // slug → session (kept after exit, for status + replay)
 
   const status = (s) => s && {
@@ -109,7 +108,7 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
   function history(slug) {
     const live = sessions.get(slug);
     return readHistory(slug).reverse().map((e) => ({
-      ...e, resumable: RESUMABLE.has(e.runner) && !!e.agentSession,
+      ...e, resumable: resumable(e.runner) && !!e.agentSession,
       state: live?.id === e.id && live.exitCode === null ? 'running' : e.endedAt ? 'exited' : 'interrupted',
     }));
   }
@@ -122,7 +121,7 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
     if (plan?.error) return { status: plan.status ?? 409, error: plan.error };
     if (running && recheck) return { status: 409, error: 'Something is running on this job. Wait for it, or stop it first.' };
     if (running && revision) {
-      if (!RESUMABLE.has(live.runner)) return { status: 409, error: 'A custom command is running on this job. Wait for it, or stop it first.' };
+      if (live.runner === 'custom') return { status: 409, error: 'A custom command is running on this job. Wait for it, or stop it first.' };
       try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
       // Text, then Enter a moment later: sent together, a terminal app can read the Enter as part of a paste.
       live.pty.write(plan.prompt);
@@ -137,29 +136,29 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
       cmd = { file: 'bash', args: ['-lc', plan.line], label: plan.line };
       try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
     } else if (revision) {
-      if (!RUNNERS.includes(runner)) return { status: 400, error: 'Pick Claude, OpenCode or a custom command.' };
+      if (!RUNNERS.includes(runner)) return { status: 400, error: 'Pick an agent, or type a custom command.' };
       if (runner === 'custom' && !(typeof custom === 'string' && custom.trim())) return { status: 400, error: 'Type the custom command to run.' };
-      if (runner === 'claude') agentSession = randomUUID();
+      if (agent(runner)?.ids === 'ours') agentSession = randomUUID();
       cmd = command(runner, slug, custom, { agentSession, base, target: plan.target, note: plan.note });
       try { plan.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
     } else if (resume) {
       // Resume continues the same Claude conversation (same session id), as a new studio session.
       const prev = readHistory(slug).find((e) => e.id === resume);
       if (!prev) return { status: 404, error: 'That session isn’t in this film’s history.' };
-      if (!RESUMABLE.has(prev.runner)) return { status: 400, error: 'Custom commands can’t be resumed. Run the agent again instead.' };
-      if (!prev.agentSession) return { status: 400, error: prev.runner === 'opencode'
-        ? 'OpenCode hadn’t started a session yet (no message was sent). Run the agent again instead.'
+      if (!resumable(prev.runner)) return { status: 400, error: `${agent(prev.runner)?.name ?? 'A custom command'} can’t be resumed from here. Run the agent again instead.` };
+      if (!prev.agentSession) return { status: 400, error: agent(prev.runner).ids === 'found'
+        ? `${agent(prev.runner).name} hadn’t started a session yet (no message was sent). Run the agent again instead.`
         : 'This session has no id to resume. Run the agent again instead.' };
       runner = prev.runner; agentSession = prev.agentSession; resumedFrom = prev.id;
       cmd = command(runner, slug, null, { resume: agentSession, base });
     } else {
-      if (!RUNNERS.includes(runner)) return { status: 400, error: 'Pick Claude, OpenCode or a custom command.' };
+      if (!RUNNERS.includes(runner)) return { status: 400, error: 'Pick an agent, or type a custom command.' };
       if (runner === 'custom' && !(typeof custom === 'string' && custom.trim())) return { status: 400, error: 'Type the custom command to run.' };
       // A fresh agent on a job that already has work would start the brief over on top of it.
       const g = guard(slug, readHistory(slug));
       if (g?.block) return { status: 409, error: g.message };
       if (g && confirm !== true) return { status: 409, error: g.message, confirm: true };
-      if (runner === 'claude') agentSession = randomUUID();
+      if (agent(runner)?.ids === 'ours') agentSession = randomUUID();
       cmd = command(runner, slug, custom, { agentSession, base, note: g?.note });
       if (!cmd) return { status: 400, error: 'Type the custom command to run.' };
       try { g?.before?.(); } catch (err) { return { status: 500, error: `Couldn’t back up the job first: ${err.message}` }; }
@@ -195,14 +194,14 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
       for (const l of s.listeners) l.exit(status(s));
     });
     sessions.set(slug, s);
-    if (runner === 'opencode' && !agentSession) watchOpencode(s);
+    if (agent(runner)?.ids === 'found' && !agentSession) findSession(s, { opencode, codex }[runner]);
     return { status: 201, session: status(s) };
   }
 
-  // OpenCode: find the session this run created (after the first message) and remember it.
+  // OpenCode and Codex: find the session this run created (after the first message) and remember it.
   // Ours = created after we started, in our directory, not already claimed by any film,
   // and its first message names this film's brief. Checked every few seconds and once at exit.
-  function watchOpencode(s) {
+  function findSession(s, store) {
     const started = Date.parse(s.startedAt) - 2000, seen = new Set();
     const claimed = () => new Set([...sessions.values()].map((x) => x.agentSession).filter(Boolean));
     let busy = false;
@@ -211,9 +210,9 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
       busy = true;
       try {
         const taken = claimed();
-        for (const o of await opencode.list(root)) {
+        for (const o of await store.list(root)) {
           if (seen.has(o.id) || taken.has(o.id) || o.created < started || (o.directory && o.directory !== root)) continue;
-          const text = await opencode.firstMessage(root, o.id);
+          const text = await store.firstMessage(root, o.id);
           if (!text) continue;                                  // no message yet: look again next time
           seen.add(o.id);
           if (text.includes(`${base}/${s.slug}/`)) { s.agentSession = o.id; record(s); break; }

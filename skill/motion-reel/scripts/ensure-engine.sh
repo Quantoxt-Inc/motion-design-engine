@@ -9,7 +9,7 @@ set -euo pipefail
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK="$SKILL_DIR/engine.lock"
 HOME_DIR="${MOTION_ENGINE_HOME:-$HOME/.motion-engine}"
-REPO="https://github.com/quantoxt/motion-design-engine.git"
+REPO="https://github.com/Quantoxt-Inc/motion-design-engine.git"
 
 die() { echo "ensure-engine: $*" >&2; exit 1; }
 
@@ -48,7 +48,7 @@ if [[ ! -f "$ENGINE/.ready" ]]; then
     git clone --depth 1 --branch "$want" "$REPO" "$ENGINE" >&2 || die "clone of tag $want failed"
   elif command -v curl >/dev/null && command -v tar >/dev/null; then
     mkdir -p "$ENGINE"
-    curl -fsSL "https://github.com/quantoxt/motion-design-engine/archive/refs/tags/$want.tar.gz" \
+    curl -fsSL "https://github.com/Quantoxt-Inc/motion-design-engine/archive/refs/tags/$want.tar.gz" \
       | tar -xz -C "$ENGINE" --strip-components=1 || die "tarball fetch of tag $want failed"
   else
     die "neither git nor curl+tar is available; install git, then re-run"

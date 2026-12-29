@@ -27,6 +27,7 @@ a local terminal. Everything runs on localhost.
   and the copyable command. `#/agents` lists every session (see History and resume).
 - **Run agent** has three options:
   1. **Claude** (default): `claude --session-id <uuid> --name <slug> "follow brands/<slug>/docs/brief.md"`
+  (2026-12-29: more agents were added, Codex first. The list and each one's options live in `studio/agents.mjs`.)
   2. **OpenCode**: `opencode --prompt "follow brands/<slug>/docs/brief.md"`
      (verified against opencode v2.0.16: `--prompt` opens the interactive TUI with the
      brief pre-filled; you press Enter in the pane to send it. Verified: it doesn't
@@ -43,7 +44,7 @@ a local terminal. Everything runs on localhost.
   the terminal just automates pasting it.
 
 ## Server
-- `POST /api/films/:slug/terminal` `{ runner: "claude" | "opencode" | "custom", command?, cols, rows }`
+- `POST /api/films/:slug/terminal` `{ runner: <an id from studio/agents.mjs> | "custom", command?, cols, rows }`
   or `{ resume: <history id> }` → creates (or reattaches) the session, returns it. Validated slug only;
   custom commands run as-is (local tool, local user — no sandboxing by design). Requires a same-origin
   `Origin` header (missing counts as foreign).

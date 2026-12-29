@@ -28,7 +28,7 @@ MOTION DESIGN/
     package.json            # {"type":"module"}: Node reads lib/*.js as ES modules (tests); browsers ignore it
     *.test.mjs              # holds, layout/cursor/checks, clip, type/hinge (part of `npm test`)
   revise.mjs                # revision runs: baseline / changed (pixel hashes prove what moved) / done / list, for films and image jobs
-  opencode.json             # OpenCode in this folder: film agents' model + variant "high" (Claude's model and effort, Opus 5.6 high, are in studio/terminal.mjs)
+  opencode.json             # OpenCode in this folder: film agents' model + variant "high" (Claude's model and effort, Opus 5.6 low, are in studio/agents.mjs)
   package.json              # deps (node-pty, ws, xterm, playwright), `npm run studio`, `npm test`; Node >= 20
   studio.mjs                # web UI server: `npm run studio` → 127.0.0.1:4321. Briefs → _raw/<slug>.md, Start film,
                             # gates + approvals, agent terminals (websocket), Library media. Endpoint list in its header
@@ -44,6 +44,8 @@ MOTION DESIGN/
                             # refs.json (upload order, keyed by file name, writes serialized per brief), clips → <name>.frames.png
                             # (ffmpeg, 6–24 frames), job copies in assets/refs/ + refs.md; refsRoute = the HTTP side
     refs-panel.mjs          # the brief form's "Design references" panel: upload, one note per file (saved by name), remove
+    agents.mjs, agent-icons.mjs  # the coding agents to pick from: how each starts and resumes, which are installed, their marks
+    lan.mjs                 # --lan: the studio on the Wi-Fi, behind a code
     edits.mjs               # changing one thing: revision notes (docs/revisions.json, -done.jsonl, generated revisions.md), content.json, changedWindows, editsRoute
     edit-panels.mjs         # the job page's "Revision notes" and "Words, colours and timing" panels, and "Ask for changes" under a plan
     md.mjs                  # markdown → HTML (escaped) for the shotlist panel

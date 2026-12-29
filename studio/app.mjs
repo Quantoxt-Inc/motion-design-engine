@@ -372,7 +372,7 @@ function changed() {
   where.innerHTML = !slug ? `Name the ${kind.noun} to save.`
     : renamed ? `Saves as a new file <b>${kind.dir}/${slug}.md</b> (the ${kind.noun} folder changed)`
     : `Saves to <b>${kind.dir}/${slug}.md</b>`;
-  $('#save').disabled = !slug || (!!editing && !dirty());
+  $('#save').disabled = !!editing && !!slug && !dirty();
   $('#film').hidden = !(editing && slug === editing);
   $('#clear').hidden = !!editing;
   if (confirming) { confirming = false; $('#save').textContent = 'Save brief'; }
@@ -381,8 +381,15 @@ const dirty = () => model && $('#bar') && !$('#bar').hidden && serialize(model, 
 
 async function save() {
   const slug = slugFor(model, state);
-  if (!slug) return false;
   const btn = $('#save'), where = $('#where');
+  // No name yet: go to it. It sits at the top of a long form, out of sight from this button.
+  if (!slug) {
+    where.classList.add('err');
+    const name = document.querySelector('#page .head h1 input') ?? document.querySelector('#page input[type=text]');
+    name?.focus({ preventScroll: true });
+    name?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return false;
+  }
   btn.disabled = true;
   try {
     const md = serialize(model, state);
@@ -410,7 +417,7 @@ async function save() {
     where.textContent = 'Can’t reach the studio server. Is node studio.mjs still running?';
     return false;
   } finally {
-    btn.disabled = !slugFor(model, state) || (!!editing && !dirty());
+    btn.disabled = !!editing && !!slugFor(model, state) && !dirty();
   }
 }
 
@@ -618,6 +625,82 @@ async function viewFilm(slug) {
   cleanup.push(() => clearInterval(timer));
 }
 
+// ═══ Picking an agent ════════════════════════════════════════════
+// The list, the marks and what is installed come from the server (studio/agents.mjs).
+let agentList = [{ id: 'claude', name: 'Claude Code', by: 'Anthropic', installed: true }, { id: 'opencode', name: 'OpenCode', by: 'Open source', installed: true }];
+let agentsLoading = null;
+const CUSTOM = { id: 'custom', name: 'Custom command', by: 'Any other agent' };
+const agentInfo = (id) => (id === 'custom' ? CUSTOM : agentList.find((a) => a.id === id));
+const agentName = (id) => agentInfo(id)?.name ?? id;
+function loadAgents(fresh = false) {
+  if (!agentsLoading || fresh) agentsLoading = api(`/api/agents/list${fresh ? '?fresh' : ''}`).then(({ res, body }) => { if (res.ok) agentList = body.agents; }).catch(() => {});
+  return agentsLoading;
+}
+function agentMark(a) {
+  const box = el('span', { class: 'agent-mark', 'aria-hidden': 'true' });
+  const d = a.id === 'custom' ? 'M4 5.5 10.5 12 4 18.5M12.5 18.5H20' : a.icon;
+  if (!d) { box.textContent = a.name[0]; return box; }
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); path.setAttribute('d', d);
+  if (a.id === 'custom') path.setAttribute('class', 'line'); else path.setAttribute('fill-rule', 'evenodd');
+  svg.append(path); box.append(svg);
+  return box;
+}
+async function copyText(text) {
+  // Over Wi-Fi (plain http) there is no navigator.clipboard.
+  if (navigator.clipboard) { try { await navigator.clipboard.writeText(text); return true; } catch {} }
+  const t = el('textarea', { style: 'position:fixed;opacity:0' }); t.value = text;
+  (document.querySelector('.agent-menu:popover-open') ?? document.body).append(t); t.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { t.remove(); }
+}
+// One button that shows the agent you're on; it opens the others.
+let pickerSeq = 0;
+function agentPicker({ value, onpick }) {
+  const group = `agent-${++pickerSeq}`;
+  const btn = el('button', { type: 'button', class: 'agent-pick', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => menu.togglePopover() });
+  const menu = el('div', { class: 'agent-menu', popover: 'auto', role: 'dialog', 'aria-label': 'Pick an agent' });
+  const face = () => {
+    const a = agentInfo(value) ?? { id: value, name: value, by: '' }, missing = a.installed === false;
+    btn.replaceChildren(agentMark(a), el('span', { class: 'who' }, [el('b', {}, a.name), el('small', { 'data-missing': String(missing) }, missing ? 'Not installed' : a.by)]), el('span', { class: 'chev', 'aria-hidden': 'true' }));
+    btn.setAttribute('aria-label', `Agent: ${a.name}${missing ? ', not installed' : ''}. Change`);
+  };
+  const pick = (id) => { value = id; face(); onpick(id); };
+  const card = (a) => el('label', { class: 'agent-card' }, [
+    el('input', { type: 'radio', name: group, value: a.id, checked: a.id === value, onchange: () => pick(a.id),
+      onclick: (e) => { if (e.detail) menu.hidePopover(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); menu.hidePopover(); } } }),
+    agentMark(a), el('span', { class: 'who' }, [el('b', {}, a.name), el('small', {}, a.by)])]);
+  function fill() {
+    const here = agentList.filter((a) => a.installed), rest = agentList.filter((a) => !a.installed);
+    const again = el('button', { type: 'button', class: 'quiet', onclick: async () => { again.disabled = true; again.textContent = 'Checking…'; await loadAgents(true); fill(); face(); place(); menu.querySelector('.agent-again')?.focus(); } }, 'Check again');
+    again.classList.add('agent-again');
+    menu.replaceChildren(
+      el('div', { class: 'agent-cards', role: 'radiogroup', 'aria-label': 'Agents on this computer' }, [...here, CUSTOM].map(card)),
+      ...(rest.length ? [el('div', { class: 'agent-rest-head' }, [el('h4', {}, 'Not installed'), again]),
+        el('ul', { class: 'agent-rest' }, rest.map((a) => el('li', {}, [agentMark(a),
+          el('span', { class: 'who' }, [el('b', {}, a.name), el('small', {}, a.by)]),
+          a.install ? el('button', { type: 'button', title: a.install, 'aria-label': `Copy the install command for ${a.name}`, onclick: async (e) => { const b = e.currentTarget, ok = await copyText(a.install); b.textContent = ok ? 'Copied' : 'Couldn’t copy'; setTimeout(() => { b.textContent = 'Copy install'; }, 1800); } }, 'Copy install') : null,
+          el('a', { class: 'button quiet', href: a.url, target: '_blank', rel: 'noopener', 'aria-label': `${a.name} docs` }, 'Docs')])))] : []));
+  }
+  // Under the button, or above it when there's more room there. On a phone the CSS makes it a sheet.
+  function place() {
+    if (innerWidth <= 640) { menu.removeAttribute('style'); return; }
+    const b = btn.getBoundingClientRect(), below = innerHeight - b.bottom - 16, above = b.top - 16, up = below < 320 && above > below;
+    menu.style.cssText = `left:${Math.max(8, Math.min(b.left, innerWidth - 536))}px;max-height:${Math.max(up ? above : below, 200)}px;${up ? `bottom:${innerHeight - b.top + 6}px` : `top:${b.bottom + 6}px`}`;
+  }
+  const follow = (e) => { if (!menu.contains(e.target)) place(); };
+  menu.addEventListener('toggle', (e) => {
+    const open = e.newState === 'open';
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) { menu.querySelector('input:checked')?.focus({ preventScroll: true }); addEventListener('scroll', follow, true); addEventListener('resize', place); }
+    else { removeEventListener('scroll', follow, true); removeEventListener('resize', place); if (document.activeElement === document.body || menu.contains(document.activeElement)) btn.focus({ preventScroll: true }); }
+  });
+  menu.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') { fill(); place(); } });
+  cleanup.push(() => { removeEventListener('scroll', follow, true); removeEventListener('resize', place); });
+  face();
+  loadAgents().then(face);
+  return el('div', { class: 'agent-picker' }, [btn, menu]);
+}
+
 // ═══ Agent terminal (film view) ══════════════════════════════════
 // Runs the agent in a real terminal on the server (node-pty) and streams it here over a
 // websocket. The session belongs to the studio process, so leaving or refreshing the page
@@ -629,10 +712,9 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
   const enc = encodeURIComponent(slug);
 
   const custom = el('input', { type: 'text', class: 'custom-cmd', value: saved.command ?? '', spellcheck: 'false',
-    placeholder: 'codex "follow <brief>"', 'aria-label': 'Custom agent command. <brief> becomes the brief path; without it the path is added at the end.',
+    placeholder: 'my-agent "follow <brief>"', 'aria-label': 'Custom agent command. <brief> becomes the brief path; without it the path is added at the end.',
     oninput: remember });
-  const choice = (id, label) => el('label', { class: 'runner' }, [
-    el('input', { type: 'radio', name: 'runner', value: id, checked: runner === id, onchange: () => { runner = id; remember(); sync(); } }), label]);
+  const picker = agentPicker({ value: runner, onpick: (id) => { runner = id; remember(); sync(); if (id === 'custom') custom.focus(); } });
   const runBtn = el('button', { type: 'button', class: 'run', onclick: run }, 'Run agent');
   const killBtn = el('button', { type: 'button', class: 'kill', onclick: kill, hidden: true }, 'Stop agent');
   // The newest session in this film's history that can continue (same conversation), when nothing is running.
@@ -641,7 +723,7 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
   const statusEl = el('span', { class: 'term-status', role: 'status' });
   const screen = el('div', { class: 'term', hidden: true });
   const box = el('div', { class: 'agent' }, [
-    el('div', { class: 'runners', role: 'radiogroup', 'aria-label': 'Agent' }, [choice('claude', 'Claude'), choice('opencode', 'OpenCode'), choice('custom', 'Custom'), custom]),
+    el('div', { class: 'runners' }, [picker, custom]),
     el('div', { class: 'term-bar' }, [resumeBtn, runBtn, killBtn, statusEl]),
     screen,
   ]);
@@ -654,10 +736,11 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
     runBtn.disabled = live;
     killBtn.hidden = !live;
     resumeBtn.hidden = live || !last?.resumable;
-    if (!resumeBtn.hidden) resumeBtn.title = `Continue the ${RUNNER_NAME[last.runner]} session from ${ago(last.startedAt)}`;
-    statusEl.textContent = !session ? (last ? `Last session: ${RUNNER_NAME[last.runner]}, ${ago(last.startedAt)}` : '') : live ? `Running: ${session.command}` : `Exited with code ${session.exitCode} · ${session.command}`;
+    if (!resumeBtn.hidden) resumeBtn.title = `Continue the ${agentName(last.runner)} session from ${ago(last.startedAt)}`;
+    statusEl.textContent = !session ? (last ? `Last session: ${agentName(last.runner)}, ${ago(last.startedAt)}` : '') : live ? `Running: ${session.command}` : `Exited with code ${session.exitCode} · ${session.command}`;
     statusEl.dataset.state = session ? session.status : '';
-    if (live && session.runner === 'opencode') statusEl.textContent += ' · OpenCode fills in the prompt: click the terminal and press Enter to send it.';
+    const hint = live && agentInfo(session.runner)?.hint;
+    if (hint) statusEl.textContent += ` · ${hint}`;
   }
 
   async function ensureTerm() {
@@ -703,6 +786,8 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
   }
 
   async function run() {
+    const chosen = agentInfo(runner);
+    if (chosen?.installed === false) { statusEl.textContent = `${chosen.name} isn’t installed on this computer. Pick another agent, or install it and check again.`; return; }
     if (runner === 'custom' && !custom.value.trim()) { custom.focus(); statusEl.textContent = 'Type the command to run.'; return; }
     runBtn.disabled = true;
     await ensureTerm();
@@ -744,6 +829,7 @@ function agentPane(slug, { open = false, base = '/api/films' } = {}) {   // base
     const { res, body } = await api(`${base}/${enc}/terminal`);
     if (res.ok) { session = body.session; sync(); await connect(); }
   };
+  loadAgents().then(sync);
   (async () => {
     sync();
     if (open) await ensureTerm();
@@ -818,7 +904,7 @@ function renderDash(box, d) {
     NEED_ACTION[n.kind](n),
   ])))]));
   if (d.running.length) box.append(el('section', { style: 'margin:0' }, [el('h2', { class: 'dash-h' }, 'Running'), el('ul', { class: 'needs running' }, d.running.map((r) => el('li', {}, [
-    el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.object ? '3D job · ' : r.image ? 'Image job · ' : ''}${RUNNER_NAME[r.runner] ?? r.runner} · started ${ago(r.startedAt)}`)]),
+    el('div', {}, [el('div', { class: 'name' }, r.slug), el('div', { class: 'meta' }, `${r.object ? '3D job · ' : r.image ? 'Image job · ' : ''}${agentName(r.runner)} · started ${ago(r.startedAt)}`)]),
     el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button', href: jobHref(r) ?? `#/run/${encodeURIComponent(r.slug)}` }, 'Open terminal')]),
   ])))]));
   if (d.terminal) box.append(el('p', { class: 'fatal', style: 'padding:0' }, d.terminal));
@@ -877,19 +963,18 @@ pollNeeds();
 setInterval(pollNeeds, 8000);
 
 // ═══ View: Agents ═════════════════════════════════════════════════
-const RUNNER_NAME = { claude: 'Claude', opencode: 'OpenCode', custom: 'Custom' };
 const took = (a, b) => { if (!a || !b) return ''; const s = Math.round((new Date(b) - new Date(a)) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
 async function viewAgents() {
   shell();
   document.title = 'Agents · Motion studio';
   const page = $('#page');
-  const { res, body: d } = await api('/api/agents');
+  const [{ res, body: d }] = await Promise.all([api('/api/agents'), loadAgents()]);
   if (!res.ok) return fatal('Couldn’t read agent sessions. Is <code>node studio.mjs</code> running?');
   page.append(el('div', { class: 'page-head' }, el('div', {}, [el('h1', {}, 'Agents'),
     el('p', { class: 'lede' }, d.live.length ? `${d.live.length} running.` : 'None running.')])));
   if (d.terminal) page.append(el('p', { class: 'fatal' }, d.terminal));
   if (d.live.length) page.append(el('section', { style: 'margin:24px 0 0' }, [el('h2', { class: 'dash-h' }, 'Running now'), el('ul', { class: 'needs running' }, d.live.map((s) => el('li', {}, [
-    el('div', {}, [el('div', { class: 'name' }, s.slug), el('div', { class: 'meta' }, `${RUNNER_NAME[s.runner]} · running for ${took(s.startedAt, new Date().toISOString())}`)]),
+    el('div', {}, [el('div', { class: 'name' }, s.slug), el('div', { class: 'meta' }, `${agentName(s.runner)} · running for ${took(s.startedAt, new Date().toISOString())}`)]),
     el('div', { class: 'acts' }, [el('span', { class: 'pill live' }, 'Running'), el('a', { class: 'button primary', href: `#/run/${encodeURIComponent(s.slug)}` }, 'Open terminal')]),
   ])))]));
 
@@ -908,7 +993,7 @@ async function viewAgents() {
     const last = f.history[0], live = liveSlugs.has(f.slug), enc = encodeURIComponent(f.slug);
     const row = (h) => el('li', { 'data-state': h.state, 'data-bad': String(bad(h)) }, [
       el('span', { class: 'when' }, ago(h.startedAt)),
-      el('span', { class: 'who' }, RUNNER_NAME[h.runner] + (h.resumedFrom ? ', resumed' : '')),
+      el('span', { class: 'who' }, [agentMark(agentInfo(h.runner) ?? { id: h.runner, name: agentName(h.runner) }), agentName(h.runner) + (h.resumedFrom ? ', resumed' : '')]),
       el('span', { class: 'how' }, outcome(h)),
       el('span', { class: 'act' }, h.state !== 'running' && h.resumable && !live ? el('button', { type: 'button', onclick: (e) => resumeAgent(f.slug, h.id, e.currentTarget) }, 'Resume') : null),
     ]);
