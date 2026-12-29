@@ -23,7 +23,9 @@ if (!opt('dir')) fail('pass --dir <job folder>');
 const DIR = resolve(opt('dir'));
 const IMAGE = existsSync(join(DIR, 'job.json'));
 if (!IMAGE && !existsSync(join(DIR, 'film.json'))) fail(`${DIR} has no film.json or job.json`);
-const info = { kind: IMAGE ? 'image' : 'film', rel: relative(HERE, DIR) };
+const OBJECT = IMAGE && existsSync(join(DIR, 'object.js'));   // a 3D job: only `list` and `done` apply
+if (OBJECT && ['baseline', 'changed'].includes(mode)) fail('3D jobs have no pixel baseline. Look at out/loop.png instead.');
+const info = { kind: OBJECT ? 'object' : IMAGE ? 'image' : 'film', rel: relative(HERE, DIR) };
 const conf = JSON.parse(readFileSync(join(DIR, IMAGE ? 'job.json' : 'film.json'), 'utf8'));
 const BASE = join(DIR, 'out', 'revise-baseline.json');
 

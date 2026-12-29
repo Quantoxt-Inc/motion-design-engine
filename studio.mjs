@@ -32,14 +32,15 @@
 //   GET  /media/:slug/:file  a final, poster.png, contact.png, animatic.mp4 or a silent_*.mp4 render from brands/<slug>/out/ (Range for seeking; ?download=1 to save)
 //   WS     /api/films/:slug/terminal/ws  live output out; { t:'i', d } input and { t:'r', cols, rows } resize in
 //   /api/pge/…, /pge-media/…              image jobs (the Images section): see pge/studio/api.mjs
+//   /api/3d/…, /3d-media/…                3D jobs (the 3D section): see 3d/studio/api.mjs
 //
 // Local only: binds 127.0.0.1, answers only its own Host, writes need a same-origin Origin.
 // Writes: _raw/<slug>.md, brands/<slug>/ (scaffold, docs/brief.md sync, docs/approvals.json,
 // out/terminal.log, out/agent-sessions.json), brands/<brand>-vN/ (new version),
-// pge/briefs/<slug>.md and pge/jobs/<slug>/ (image jobs). Slugs are validated; nothing else is written.
+// pge/briefs/<slug>.md and pge/jobs/<slug>/ (image jobs), 3d/briefs/<slug>.md and 3d/jobs/<slug>/ (3D jobs). Slugs are validated; nothing else is written.
 import { createServer } from 'node:http';
 import { readFile, writeFile, readdir, stat } from 'node:fs/promises';
-import { existsSync, createReadStream, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -55,6 +56,10 @@ import { library, brand, mediaFile } from './studio/library.mjs';
 import { filmTranscript } from './studio/transcript.mjs';
 import { pgeApi, pgeMedia } from './pge/studio/api.mjs';
 import { attention as pgeAttention, runGuard as pgeRunGuard, reviseJob, recheckJob } from './pge/studio/jobs.mjs';
+import { threeApi, threeMedia } from './3d/studio/api.mjs';
+import * as three from './3d/studio/jobs.mjs';
+import { createLive } from './3d/studio/live.mjs';
+import { sendFile } from './studio/send-file.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const RAW = join(ROOT, '_raw'), TEMPLATE = join(RAW, 'brief-template.md'), UI = join(ROOT, 'studio');
@@ -68,6 +73,7 @@ const PUBLIC = { 'index.html': 'text/html; charset=utf-8', 'app.mjs': 'text/java
   'fonts/bricolage-latin.woff2': 'font/woff2', 'fonts/bricolage-latin-ext.woff2': 'font/woff2' };
 // The Images section's view lives with the image engine.
 const PGE_VIEW = join(ROOT, 'pge', 'studio', 'view.mjs');
+const THREE_VIEW = join(ROOT, '3d', 'studio', 'view.mjs');   // and the 3D section's with the 3D engine
 // The terminal pane's browser libraries, served straight from node_modules.
 const VENDOR = {
   'vendor/xterm.mjs': ['@xterm/xterm/lib/xterm.mjs', 'text/javascript'],
@@ -76,15 +82,18 @@ const VENDOR = {
 };
 
 // node-pty is native; if it isn't built, the rest of the studio still runs and the terminal says why.
-let terminals = null, pgeTerminals = null, ptyError = null;
+let terminals = null, pgeTerminals = null, threeTerminals = null, ptyError = null;
 try {
   const { spawn: ptySpawn } = createRequire(import.meta.url)('node-pty');
   terminals = createTerminals({ root: ROOT, spawn: ptySpawn, guard: runGuard(ROOT), revise: reviseFilm(ROOT), recheck: recheckFilm(ROOT) });
   pgeTerminals = createTerminals({ root: ROOT, spawn: ptySpawn, base: 'pge/jobs', guard: pgeRunGuard(ROOT), revise: reviseJob(ROOT), recheck: recheckJob(ROOT) });   // image jobs
+  threeTerminals = createTerminals({ root: ROOT, spawn: ptySpawn, base: three.JOBS, guard: three.runGuard(ROOT), revise: three.reviseJob(ROOT), recheck: three.recheckJob(ROOT) });   // 3D jobs
 } catch (err) {
   ptyError = 'The terminal needs node-pty built: run `npm install-scripts approve node-pty && npm rebuild node-pty`, then restart the studio.';
   console.warn(`terminal disabled: ${err.message.split('\n')[0]}`);
 }
+// Live 3D previews: each job on a port of its own, so its code can't reach the studio.
+const live = createLive({ root: ROOT, studio: [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`] });
 const sameOrigin = (origin) => origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}`;
 
 const send = (res, code, body, type = 'application/json') =>
@@ -103,6 +112,8 @@ function readBody(req) {
 async function api(req, res, path) {
   if (path.startsWith('/api/pge/'))
     return pgeApi(req, res, path, { root: ROOT, send, readBody, sameOrigin, validSlug, terminals: pgeTerminals, ptyError, plainLog });
+  if (path.startsWith('/api/3d/'))
+    return threeApi(req, res, path, { root: ROOT, send, readBody, sameOrigin, validSlug, terminals: threeTerminals, ptyError, plainLog, live });
   if (path === '/api/template' && req.method === 'GET') return send(res, 200, await readFile(TEMPLATE, 'utf8'), 'text/markdown; charset=utf-8');
 
   if (path === '/api/briefs' && req.method === 'GET') {
@@ -125,8 +136,9 @@ async function api(req, res, path) {
     const lib = await library(ROOT);
     // Image jobs (pge/) share Home: their plan OKs and failed agents, marked image: true so the UI links to #/images/<job>.
     const pgeHistory = (slug) => pgeTerminals?.history(slug) ?? [];
-    return send(res, 200, { needs: [...await attention(ROOT, history), ...await pgeAttention(ROOT, pgeHistory)],
-      running: [...terminals?.live() ?? [], ...(pgeTerminals?.live() ?? []).map((r) => ({ ...r, image: true }))],
+    // 3D jobs the same way, marked object: true.
+    return send(res, 200, { needs: [...await attention(ROOT, history), ...await pgeAttention(ROOT, pgeHistory), ...await three.attention(ROOT, (slug) => threeTerminals?.history(slug) ?? [])],
+      running: [...terminals?.live() ?? [], ...(pgeTerminals?.live() ?? []).map((r) => ({ ...r, image: true })), ...(threeTerminals?.live() ?? []).map((r) => ({ ...r, object: true }))],
       finished: lib.slice(0, 4).map((b) => ({ slug: b.slug, title: b.title, cover: b.cover, count: b.count, versions: b.versions.length, updated: b.updated })),
       terminal: terminals ? null : ptyError });
   }
@@ -303,27 +315,13 @@ function plainLog(text) {
     .replace(/\n{3,}/g, '\n\n');
 }
 
-// Finished films and posters. Byte ranges so the player can seek without loading 60 MB first.
+// Finished films and posters.
 async function media(req, res, path) {
   const m = path.match(/^\/media\/([^/]+)\/([^/]+)$/);
   const slug = m && decodeURIComponent(m[1]), name = m && decodeURIComponent(m[2]);
   const file = m && validSlug(slug) ? await mediaFile(ROOT, slug, name) : null;
   if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) return send(res, 404, 'Not found', 'text/plain');
-  const { size } = await stat(file);
-  const headers = { 'content-type': name.endsWith('.png') ? 'image/png' : 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'no-cache' };
-  if (new URL(req.url, 'http://x').searchParams.has('download')) headers['content-disposition'] = `attachment; filename="${name}"`;
-  const range = req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
-  let start = 0, end = size - 1, code = 200;
-  if (range && (range[1] || range[2])) {
-    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-    if (start > end || start >= size) return res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
-    code = 206; headers['content-range'] = `bytes ${start}-${end}/${size}`;
-  }
-  headers['content-length'] = end - start + 1;
-  res.writeHead(code, headers);
-  if (req.method === 'HEAD') return res.end();
-  createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  return sendFile(req, res, file, { download: new URL(req.url, 'http://x').searchParams.has('download') ? name : null });
 }
 
 // DNS rebinding guard: a foreign site whose name resolves to 127.0.0.1 would otherwise be "same-origin"
@@ -336,6 +334,8 @@ const server = createServer(async (req, res) => {
     if (path.startsWith('/api/')) return await api(req, res, path);
     if (path.startsWith('/media/')) return await media(req, res, path);
     if (path.startsWith('/pge-media/')) return await pgeMedia(req, res, path, { root: ROOT, send, validSlug });
+    if (path.startsWith('/3d-media/')) return await threeMedia(req, res, path, { root: ROOT, send, validSlug });
+    if (path === '/3d.mjs') return send(res, 200, await readFile(THREE_VIEW), 'text/javascript');
     if (path === '/pge.mjs') return send(res, 200, await readFile(PGE_VIEW), 'text/javascript');
     const file = path === '/' ? 'index.html' : path.slice(1);
     if (Object.hasOwn(VENDOR, file)) return send(res, 200, await readFile(join(ROOT, 'node_modules', VENDOR[file][0])), VENDOR[file][1]);
@@ -352,8 +352,8 @@ const server = createServer(async (req, res) => {
 // Live terminal stream. Browsers always send Origin on a websocket, so a missing or foreign one is refused.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
-  const m = new URL(req.url, 'http://x').pathname.match(/^\/api\/(films|pge\/jobs)\/([^/]+)\/terminal\/ws$/);
-  const term = m?.[1] === 'pge/jobs' ? pgeTerminals : terminals;   // films or image jobs
+  const m = new URL(req.url, 'http://x').pathname.match(/^\/api\/(films|pge\/jobs|3d\/jobs)\/([^/]+)\/terminal\/ws$/);
+  const term = { 'pge/jobs': pgeTerminals, '3d/jobs': threeTerminals }[m?.[1]] ?? terminals;   // image jobs, 3D jobs or films
   let slug = null;
   try { slug = m && decodeURIComponent(m[2]); } catch {}
   if (!term || !validSlug(slug) || !sameOrigin(req.headers.origin) || !ownHost(req.headers.host)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
@@ -369,7 +369,7 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('close', detach);
   });
 });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { terminals?.killAll(); pgeTerminals?.killAll(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { terminals?.killAll(); pgeTerminals?.killAll(); threeTerminals?.killAll(); process.exit(0); });
 
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}`;

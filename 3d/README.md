@@ -3,7 +3,17 @@
 Interactive 3D objects, built in code. One `object.js` gives three outputs: still images, a looping video with a
 transparent background, and a live piece for a website. No image generation and no model files.
 
-It has no studio screens yet, so run it by hand.
+## In the studio
+
+`node studio.mjs`, then **3D** in the sidebar.
+
+1. **New 3D brief.** Describe the object, paste the client's message, tick images, video or interactive. Save it, then drop inspirations with a note on each.
+2. **Start job**, then **Run agent**. It asks what is unclear, builds the object, renders the looks and stops.
+3. **Pick a look.** Open each one live first. Not right? Write what should change under the looks.
+4. The agent adds the motion, runs the checks and exports. Download it all, or one part.
+
+After that, **Revision notes** sends small changes to the agent, and **Words, colours and timing** changes a value with no agent.
+**Check and export** then makes the files again. A delivery that gets replaced is copied to `out/backup-<time>/` first.
 
 ## Setup
 
@@ -14,7 +24,7 @@ cd 3d && npm install   # Three.js and esbuild, kept apart from the root's Three.
 
 `npm warn` about esbuild's install script is fine: it works without it. You also need `ffmpeg`.
 
-## A job
+## A job, by hand
 
 ```sh
 cp -r 3d/_template 3d/jobs/<name>                       # then build the object in object.js

@@ -82,7 +82,8 @@ export function serialize(model, state) {
     if (vals) {
       let k = 0;
       out = out.replaceAll(LITERAL, HOLD).replace(/____/g, () => {
-        const v = String(vals[k++] ?? '').replace(/\s+/g, ' ').trim();
+        // One line per answer: a pasted message keeps its line breaks as <br>.
+        const v = String(vals[k++] ?? '').trim().replace(/\s*\n\s*/g, '<br>').replace(/\s+/g, ' ');
         return v || BLANK;
       }).replaceAll(HOLD, LITERAL);
     }
@@ -133,7 +134,7 @@ export function readBack(model, filled) {
     used.add(j);
     const m = got[j].match(re).slice(1);
     if (isBox) state.checks[i] = m.shift() !== ' ';
-    if (blanks) state.inputs[i] = m.map((v) => (v.trim() === BLANK ? '' : v.trim()));
+    if (blanks) state.inputs[i] = m.map((v) => (v.trim() === BLANK ? '' : v.trim().replaceAll('<br>', '\n')));
   });
   return { state, missed };
 }

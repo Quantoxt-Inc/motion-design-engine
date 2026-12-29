@@ -2,7 +2,7 @@
 //   node 3d/render.mjs --dir 3d/jobs/<name> --looks   every look from every view → out/looks/<look>-<view>.png + out/looks.png
 //   node 3d/render.mjs --dir 3d/jobs/<name> --loop    8 moments of the loop, in the chosen look → out/loop.png
 // Sheets are drawn on the job's background colour. One row per look, in job.json order.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { args, fail, loadJob, open, shot } from './lib/job.mjs'
@@ -17,7 +17,8 @@ const back = (content.color?.[job.background] ?? job.background ?? '#ffffff').re
 const list = has('looks')
   ? job.looks.flatMap((l) => job.views.map((v) => ({ look: l.name, view: v.name, phase: 0, file: `${l.name}-${v.name}` })))
   : Array.from({ length: 8 }, (_, i) => ({ look: job.look ?? job.looks[0].name, phase: i / 8, file: `loop-${i}` }))
-const folder = join(dir, 'out', has('looks') ? 'looks' : 'loop')
+// Drawn beside the last ones and swapped in at the end, so nobody picks from half a set.
+const target = join(dir, 'out', has('looks') ? 'looks' : 'loop'), folder = join(dir, 'out', has('looks') ? '.looks' : '.loop')
 rmSync(folder, { recursive: true, force: true })
 mkdirSync(folder, { recursive: true })
 
@@ -31,7 +32,7 @@ try {
     writeFileSync(join(folder, `${s.file}.png`), await shot(at.page, s))
     if (at.errors.length) throw new Error(at.errors[0])
   }
-} catch (e) { await st.close(); fail(e.message) }
+} catch (e) { await st.close(); rmSync(folder, { recursive: true, force: true }); fail(e.message) }
 await st.close()
 
 const cols = has('looks') ? job.views.length : 4, rows = list.length / cols
@@ -42,4 +43,6 @@ const sheet = join(dir, 'out', has('looks') ? 'looks.png' : 'loop.png')
 const steps = list.map((_, i) => `[${i ? `t${i - 1}` : 'bg'}][${i}]overlay=${(i % cols) * w}:${Math.floor(i / cols) * h}[t${i}]`)
 execFileSync('ffmpeg', ['-y', '-v', 'error', ...inputs, '-filter_complex',
   `color=${back}:s=${w * cols}x${h * rows}[bg];${steps.join(';')};[t${list.length - 1}]scale=${cell * cols}:${cellH * rows}:flags=area[out]`, '-map', '[out]', '-frames:v', '1', sheet])
-console.log(`${list.length} stills → ${folder}\nsheet → ${sheet}`)
+rmSync(target, { recursive: true, force: true })
+renameSync(folder, target)
+console.log(`${list.length} stills → ${target}\nsheet → ${sheet}`)

@@ -1,5 +1,5 @@
 // Studio routes for image jobs (the "Images" section). Mounted by studio.mjs under /api/pge/ and /pge-media/;
-// it uses the studio's own request helpers and a second terminal manager whose jobs live in pge/jobs/.
+// the briefs, jobs, notes and terminal routes are shared with 3D (studio/section.mjs), with a terminal manager whose jobs live in pge/jobs/.
 //
 //   GET  /api/pge/template               pge/brief-template.md
 //   GET  /api/pge/briefs                 saved image briefs (+ the job's progress)
@@ -14,67 +14,25 @@
 //   GET|POST /api/pge/jobs/:slug/revisions, DELETE …/revisions/:id, GET|PUT …/content  revision notes and content.json (studio/edits.mjs)
 //   POST|GET|DELETE /api/pge/jobs/:slug/terminal, GET …/terminal/history, …/terminal/log, WS …/terminal/ws
 //   GET  /pge-media/:slug/<path under out/>.png[?thumb=1], /pge-media/:slug/finals.zip[?format=]
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync, readFileSync, createReadStream, statSync } from 'node:fs';
+import { readFile, mkdir } from 'node:fs/promises';
+import { existsSync, createReadStream, statSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { execFile } from 'node:child_process';
 import { BRIEFS, JOBS, briefs, jobs, gates, images, scaffold, planFile, approvePlan, revokePlan, mediaPath, finalFiles, refs } from './jobs.mjs';
-import { refsRoute } from '../../studio/refs.mjs';
-import { editsRoute } from '../../studio/edits.mjs';
+import { sectionApi } from '../../studio/section.mjs';
 import { zip } from '../lib/zip.mjs';
-import { filmTranscript } from '../../studio/transcript.mjs';
 
+const section = {
+  api: '/api/pge', template: 'pge/brief-template.md', kind: 'image', BRIEFS, JOBS, refs, briefs, jobs, scaffold,
+  job: async (root, slug) => { const g = await gates(root, slug); return g && { ...g, images: await images(root, slug) }; },
+  limits: async (root, slug) => {
+    const im = await images(root, slug);
+    return { panels: im.byFormat[0]?.files.length || new Set(im.draft.map((d) => d.split('/').pop())).size };
+  },
+};
 // ctx: { root, send, readBody, sameOrigin, validSlug, terminals, ptyError, plainLog }
-export async function pgeApi(req, res, path, ctx) {
-  const { root, send, readBody, sameOrigin, validSlug, terminals, ptyError, plainLog } = ctx;
-  const json = async () => { try { return JSON.parse((await readBody(req)) || '{}'); } catch (e) { return e.message === 'too large' ? 413 : 400; } };
-  const bad = (code) => send(res, code, { error: code === 413 ? 'Over 256 KB.' : 'Request body must be JSON.' });
-  if ((req.method === 'POST' || req.method === 'DELETE') && req.headers.origin && !sameOrigin(req.headers.origin))
-    return send(res, 403, { error: 'Cross-origin request refused.' });
-
-  if (path === '/api/pge/template' && req.method === 'GET')
-    return send(res, 200, await readFile(join(root, 'pge', 'brief-template.md'), 'utf8'), 'text/markdown; charset=utf-8');
-  if (path === '/api/pge/briefs' && req.method === 'GET') return send(res, 200, await briefs(root));
-  if (path === '/api/pge/jobs' && req.method === 'GET') return send(res, 200, await jobs(root));
-
-  if (path === '/api/pge/briefs' && req.method === 'POST') {
-    const body = await json(); if (typeof body === 'number') return bad(body);
-    const { slug, md, overwrite } = body ?? {};
-    if (!validSlug(slug)) return send(res, 400, { error: 'Name the job (letters, numbers and dashes) before saving.' });
-    if (typeof md !== 'string' || !md.trim()) return send(res, 400, { error: 'The brief is empty.' });
-    const file = join(root, BRIEFS, `${slug}.md`);
-    if (existsSync(file) && overwrite !== true) return send(res, 409, { error: `${BRIEFS}/${slug}.md already exists.`, path: `${BRIEFS}/${slug}.md` });
-    await mkdir(join(root, BRIEFS), { recursive: true });
-    await writeFile(file, md.endsWith('\n') ? md : md + '\n', 'utf8');
-    console.log(`saved ${BRIEFS}/${slug}.md`);
-    return send(res, 200, { path: `${BRIEFS}/${slug}.md` });
-  }
-  if (path === '/api/pge/jobs' && req.method === 'POST') {
-    const body = await json(); if (typeof body === 'number') return bad(body);
-    if (!validSlug(body?.slug)) return send(res, 400, { error: 'Invalid name.' });
-    const r = await scaffold(root, body.slug);
-    if (r.status === 201) console.log(`scaffolded ${r.path}`);
-    return send(res, r.status, r);
-  }
-
-  const m = path.match(/^\/api\/pge\/(briefs|jobs)\/([^/]+)(?:\/(.+))?$/);
-  if (!m) return send(res, 404, { error: 'Unknown endpoint.' });
-  let slug;
-  try { slug = decodeURIComponent(m[2]); } catch { return send(res, 400, { error: 'Invalid name.' }); }
-  if (!validSlug(slug)) return send(res, 400, { error: 'Invalid name.' });
-  const sub = m[3] ?? '';
-
-  if (m[1] === 'briefs' && await refsRoute(req, res, { refs, root, slug, sub, send, readBody, sameOrigin, label: BRIEFS }) !== false) return;
-  if (m[1] === 'briefs') {
-    if (sub || req.method !== 'GET') return send(res, 404, { error: 'Unknown endpoint.' });
-    const file = join(root, BRIEFS, `${slug}.md`);
-    return existsSync(file) ? send(res, 200, await readFile(file, 'utf8'), 'text/markdown; charset=utf-8') : send(res, 404, { error: `${BRIEFS}/${slug}.md doesn't exist.` });
-  }
-
-  if (!sub && req.method === 'GET') {
-    const g = await gates(root, slug);
-    return g ? send(res, 200, { ...g, images: await images(root, slug) }) : send(res, 404, { error: `${JOBS}/${slug}/ doesn't exist yet.` });
-  }
+export const pgeApi = (req, res, path, ctx) => sectionApi(req, res, path, ctx, { ...section, extra: async (_req, _res, { slug, sub, json, bad }) => {
+  const { root, send } = ctx;
   if (sub === 'plan' && req.method === 'GET') { const r = await planFile(root, slug); return send(res, r.status, r); }
   if ((sub === 'plan/approve' || sub === 'plan/revoke') && req.method === 'POST') {
     const body = await json(); if (typeof body === 'number') return bad(body);
@@ -82,34 +40,8 @@ export async function pgeApi(req, res, path, ctx) {
     if (r.status === 200) console.log(`${sub === 'plan/approve' ? 'approved' : 'revoked'} story plan for ${JOBS}/${slug}/`);
     return send(res, r.status, r);
   }
-
-  if (m[1] === 'jobs' && await editsRoute(req, res, { dir: join(root, JOBS, slug), sub, send, readBody, sameOrigin, info: { kind: 'image', rel: `${JOBS}/${slug}` },
-    limits: async () => {
-      const im = await images(root, slug);
-      return { panels: im.byFormat[0]?.files.length || new Set(im.draft.map((d) => d.split('/').pop())).size };
-    } }) !== false) return;
-  const history = () => terminals?.history(slug) ?? [];
-  if (sub === 'terminal/history' && req.method === 'GET') return send(res, 200, { history: history() });
-  if (sub === 'terminal/log' && req.method === 'GET') {
-    const file = join(root, JOBS, slug, 'out', 'terminal.log');
-    const h = history();
-    if (!h.length && !existsSync(file)) return send(res, 404, { error: 'No transcript yet.' });
-    return send(res, 200, filmTranscript({ root, history: h, plainLog: () => (existsSync(file) ? plainLog(readFileSync(file, 'utf8')) : '') }), 'text/plain; charset=utf-8');
-  }
-  if (sub === 'terminal') {
-    if (!terminals) return send(res, 503, { error: ptyError });
-    if (req.method === 'GET') { const r = terminals.get(slug); return send(res, r.status, r); }
-    if (req.method === 'DELETE') { const r = terminals.kill(slug); if (r.status === 200) console.log(`killed agent for ${JOBS}/${slug}/`); return send(res, r.status, r); }
-    if (req.method === 'POST') {
-      if (!sameOrigin(req.headers.origin)) return send(res, 403, { error: 'Cross-origin request refused.' });
-      const body = await json(); if (typeof body === 'number') return bad(body);
-      const r = terminals.start(slug, body ?? {});
-      if (r.status === 201) console.log(`started agent for ${JOBS}/${slug}/: ${r.session.command}`);
-      return send(res, r.status, r);
-    }
-  }
-  return send(res, 404, { error: 'Unknown endpoint.' });
-}
+  return false;
+} });
 
 // A 600px JPEG of a rendered PNG, made once and kept in .thumbs/ beside it (the file's size and time in its name, so a new render gets a new one).
 const making = new Map();

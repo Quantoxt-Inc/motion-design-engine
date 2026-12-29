@@ -51,3 +51,5 @@ dist/
 !3d/jobs/.gitkeep
 3d/_template/out/*
 !3d/_template/out/.gitkeep
+3d/briefs/*
+!3d/briefs/.gitkeep

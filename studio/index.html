@@ -211,7 +211,7 @@ button.quiet:hover, a.button.quiet:hover { color: var(--ink); background: var(--
 /* ── Two columns on a job page: the gates, and what you can change ── */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: var(--gap); align-items: start; margin-top: var(--gap); }
 .work-side { display: grid; gap: 12px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.work-main { min-width: 0; display: grid; gap: var(--gap); }
+.work-main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 
 /* ── Gates ──────────────────────────────────────────── */
 .gates { list-style: none; margin: 0; padding: 0; }
@@ -306,7 +306,7 @@ button.kill:hover { background: var(--danger-wash); border-color: var(--danger);
 .needs .name { font-weight: 600; }
 .needs .name a { text-decoration: none; }
 .needs .meta { color: var(--soft); font-size: 0.92rem; }
-.needs li[data-kind="agent"] .meta, .needs li[data-kind="image-agent"] .meta { color: var(--danger); }
+.needs li[data-kind="agent"] .meta, .needs li[data-kind="image-agent"] .meta, .needs li[data-kind="object-agent"] .meta { color: var(--danger); }
 .all-clear { margin: 0; padding: 12px 16px; background: var(--sheet); border-radius: 8px; color: var(--soft); }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 20px; align-items: center; padding: 10px 12px; margin-inline: -12px; border-radius: 6px; transition: background-color 0.15s; }
@@ -413,9 +413,17 @@ section > header h3 { margin: 0; font-size: 1.15rem; font-weight: 600; letter-sp
 .field .t:not(:first-child) { color: var(--soft); font-size: 0.9rem; }
 .blank { flex: 1 1 14rem; min-width: 8rem; min-height: 36px; font: inherit; color: var(--ink); border: 1px solid var(--rule); background: var(--field); padding: 6px 10px; border-radius: 6px; transition: border-color 0.15s; }
 .blank::placeholder { color: var(--muted); }
+textarea.blank { flex-basis: 100%; min-height: 88px; max-height: 320px; resize: vertical; field-sizing: content; line-height: 1.45; }
 .blank:hover { border-color: var(--line-hover); }
 .blank:focus-visible { outline: none; border-color: var(--ink); }
 .choice { padding: 10px 0 12px; }
+fieldset[hidden] { display: none; }
+.more-options > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; width: fit-content; }
+.more-options > summary::-webkit-details-marker { display: none; }
+.more-options > summary .n { font-size: 1.05rem; font-weight: 500; color: var(--soft); }
+.more-options > summary h3 { margin: 0; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.01em; }
+.more-options > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--soft); border-bottom: 1.5px solid var(--soft); transform: translateY(-3px) rotate(45deg); transition: transform 0.2s var(--out); }
+.more-options[open] > summary::after { transform: rotate(-135deg); }
 .choice > .q { font-weight: 600; margin-bottom: 8px; padding: 0; font-size: 0.95rem; }
 .choice > .q small { font-weight: 400; color: var(--soft); margin-left: 6px; font-size: 0.9rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -505,6 +513,7 @@ html.theming, html.theming * { transition: background-color 0.22s, color 0.22s, 
       <li><a href="#/agents" data-nav="agents"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 4 4-4 4M8.5 12.5H13"/></svg>Agents <span class="dot" id="live-dot" hidden title="An agent is running"></span></a></li>
       <li><a href="#/library" data-nav="library"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6.8 6v4L10 8 6.8 6Z" fill="currentColor"/></svg>Library</a></li>
       <li><a href="#/images" data-nav="images"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="m2.5 11.5 3.2-3 2.4 2.2 2-1.8 3.4 3"/></svg>Images</a></li>
+      <li><a href="#/3d" data-nav="3d"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 13.5 5v6L8 14.2 2.5 11V5L8 1.8Z"/><path d="M2.5 5 8 8.2 13.5 5M8 8.2v6"/></svg>3D</a></li>
     </ul>
     <h2 id="rail-title"></h2>
     <ol class="frames" id="frames"></ol>
