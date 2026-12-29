@@ -45,3 +45,9 @@ _internal/
 
 # Skill zips are built per release (node skill/make-zip.mjs), uploaded to the store, never pushed.
 dist/
+
+# 3D jobs (3d/): like films and images, each job is client material; only the scaffold is shared.
+3d/jobs/*
+!3d/jobs/.gitkeep
+3d/_template/out/*
+!3d/_template/out/.gitkeep

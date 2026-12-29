@@ -1,6 +1,7 @@
 # Motion studio rules (factory)
 
 > Working on an image job (`pge/jobs/<name>/`, a still or a carousel, not a film)? Follow `pge/AGENTS.md` instead.
+> Working on a 3D object (`3d/jobs/<name>/`)? Follow `3d/AGENTS.md` instead.
 
 ## Layout — engine vs jobs
 - Root is the ENGINE, shared by every film. Never put brand files here.

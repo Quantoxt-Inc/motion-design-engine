@@ -85,6 +85,15 @@ MOTION DESIGN/
                             # Home attention items (merged into /api/dashboard), runGuard (re-run asks; delivered → backup)
     studio/view.mjs         # Images views (served as /pge.mjs, loaded by studio/app.mjs) + full-screen set viewer
     *.test.mjs              # part of npm test
+  3d/                       # 3D ENGINE (interactive objects, stills, loops). Rules: 3d/AGENTS.md. No studio screens yet
+    package.json            # own Three.js (0.188.0) + esbuild, apart from the root's 0.169.0: `npm install` in 3d/
+    lib/stage.js            # the stage: light, camera, views; paint() exact frames, mountStage() live
+    lib/materials.js        # finishes: chrome, gold, satin, clay, plastic, glass
+    lib/shapes.js           # letters, fromSvg (logos), plate, roundedRect, roundedProfile, smooth
+    lib/job.mjs             # load a job, open it headless, fingerprint, blockers (the export gate)
+    lib/checks.mjs, measure.mjs, bundle.mjs, page.html   # rules (pure), pixel readback, esbuild pack, the job page
+    render / approve / check / export / preview .mjs     # the tools, all take --dir 3d/jobs/<name>
+    _template/, jobs/       # scaffold; jobs are gitignored
   render.mjs                # serial reference renderer (reads film.json, ?w&h override)
   render-parallel.mjs       # DEFAULT renderer: parallel workers, byte-identical output
                             # --animatic (cheap pacing draft), --scan (half size, full fps, no blur, one keyframe
