@@ -28,7 +28,7 @@ function fakeSpawn() {
 }
 
 test('presets run the agent on the brief; custom expands <brief> or appends it', () => {
-  assert.deepEqual(command('claude', 'acme', null, { agentSession: 'u-1' }).args, ['--session-id', 'u-1', '--name', 'acme', '--model', 'claude-opus-5-6', '--effort', 'low', 'follow brands/acme/docs/brief.md']);
+  assert.deepEqual(command('claude', 'acme', null, { agentSession: 'u-1' }).args, ['--session-id', 'u-1', '--name', 'acme-video', '--model', 'claude-opus-5-6', '--effort', 'low', 'follow brands/acme/docs/brief.md']);
   const oc = JSON.parse(readFileSync(new URL('../opencode.json', import.meta.url), 'utf8'));
   assert.equal(oc.agent.build.variant, 'high', 'OpenCode film agents run the high variant (factory opencode.json)');
   assert.equal(oc.agent.build.model, oc.model);
@@ -38,6 +38,9 @@ test('presets run the agent on the brief; custom expands <brief> or appends it',
   assert.equal(command('custom', 'acme', ' my-agent ').args[1], 'my-agent brands/acme/docs/brief.md');
   assert.equal(command('custom', 'acme', '  '), null);
   assert.equal(command('bash', 'acme'), null);
+  // Session names end with the engine, once.
+  const named = (slug, base) => { const { args } = command('claude', slug, null, { agentSession: 'u', base }); return args[args.indexOf('--name') + 1]; };
+  assert.deepEqual([named('advert', 'brands'), named('advert', 'pge/jobs'), named('advert', '3d/jobs'), named('cup-3d', '3d/jobs')], ['advert-video', 'advert-image', 'advert-3d', 'cup-3d']);
   // Image jobs (pge/jobs/) use the same runners on their own brief.
   assert.equal(command('claude', 'night', null, { agentSession: 'u-2', base: 'pge/jobs' }).args.at(-1), 'follow pge/jobs/night/docs/brief.md');
   assert.equal(command('custom', 'night', 'x <brief>', { base: 'pge/jobs' }).args[1], 'x pge/jobs/night/docs/brief.md');
