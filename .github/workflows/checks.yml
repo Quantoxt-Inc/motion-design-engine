@@ -1,0 +1,83 @@
+# Runs on every pull request and every push to master. Code in a pull request comes from strangers, so:
+# - keep `pull_request` (never `pull_request_target`), which gives forks no secrets
+# - keep the token read-only, and add no secrets here
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels its older run.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install the engine
+        run: npm ci
+      - name: Install the 3D engine
+        run: npm ci
+        working-directory: 3d
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Tests
+        run: npm test
+
+  render:
+    name: Short render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install the engine
+        run: npm ci --omit=optional
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Both renderers draw the same frames
+        run: |
+          cp -r brands/_template brands/ci
+          node render.mjs --dir brands/ci --from 2 --dur 0.2 --out out/serial.mp4
+          node render-parallel.mjs --dir brands/ci --from 2 --dur 0.2 --workers 2 --skip-checks --out out/parallel.mp4
+          for f in serial parallel; do
+            ffmpeg -v error -i "brands/ci/out/$f.mp4" -f framemd5 - | grep -v '^#' > "$f.md5"
+          done
+          test "$(wc -l < serial.md5)" -eq 12
+          diff serial.md5 parallel.md5 && echo "12 frames, identical"
+
+  packages:
+    name: Package security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: No serious known problems in the packages
+        run: npm audit --audit-level=high && npm --prefix 3d audit --audit-level=high

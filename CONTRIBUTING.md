@@ -27,6 +27,8 @@ npm run studio    # the web UI
 3. Add a test for a bug fix or new logic. Tests sit next to the code as `*.test.mjs` and use Node's built-in runner.
 4. Run `npm test`.
 5. Open a pull request and fill in the template. For anything you can see, add a picture or a short clip.
+6. GitHub then runs the tests, a short render and a package security check on it. If one fails, open its log, fix it and push again.
+   A person still reviews every pull request before it's merged.
 
 ## Rules that matter here
 
