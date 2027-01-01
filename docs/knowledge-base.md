@@ -15,7 +15,7 @@ Source: Movez 12-step course (x.com/i/article/2104216919033192746) + related tre
 ## Setup (10 min)
 - Runtime: Node 22+, ffmpeg, Python + numpy/librosa/soundfile.
 - `npm i -D playwright && npx playwright install chromium`
-- HyperFrames reference library: `docs/references/` (21 skills — animation rules, transitions catalog,
+- HyperFrames reference library: https://github.com/heygen-com/hyperframes, under `skills/` (not copied here; 21 skills — animation rules, transitions catalog,
   registry; mined for `wipe`/`blinds`/`dissolve`/`ripple`/`choreo-easing`, read directly, never installed).
 - Model: Opus 5.5, effort xhigh (new films) / max (flagship first-3s matters) / medium (small fixes).
 
