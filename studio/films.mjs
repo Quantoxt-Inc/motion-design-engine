@@ -436,7 +436,7 @@ export function recheckFilm(root) {
       return { line: [
         ...(rest.length ? [`node render-parallel.mjs ${at} --all-formats --formats ${rest.join(',')}`] : []),
         `node finalize.mjs ${at} --all-formats`, `node shots.mjs contact ${at}`,
-        `node shots.mjs at 1 ${at}`, `cp brands/${slug}/out/at_1.00.png brands/${slug}/out/poster.png`,   // the Library's own default cover: the frame at 1s
+        `node shots.mjs at 1 ${at}`, `node lib/cover.mjs ${at}`,
       ].join(' && ') };
     }
     return { line: [`node check.mjs ${at}`, `node render-parallel.mjs ${at} --scan`, `node holds.mjs ${at}`,
