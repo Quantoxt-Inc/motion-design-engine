@@ -9,6 +9,23 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 
 ---
 
+## 2027-01-01 · Found while writing the contributor files
+
+### `pge/_template/` empty folders · high · fixed
+- **Symptom:** on a fresh clone every new image job fails with ENOENT on `docs/brief.md`, and 7 tests in `npm test` fail. Not seen here, because the folder exists on this machine.
+- **Cause:** `pge/_template/docs/` is empty, and git doesn't store empty folders. `scaffold` in `pge/studio/jobs.mjs` writes into `docs/` without making it.
+- **Fix:** a `.gitkeep` in `docs/`, as `3d/_template/` already has.
+- **Verified:** a clean checkout of `origin/master` gave 137 pass, 7 fail; with `docs/.gitkeep` added, 144 pass, 0 fail.
+
+## 2026-12-29 · Logged by the advert 3D run
+
+### E-OPEN-6 · `3d/export.mjs` `onColor` · low · **open**
+- **Symptom:** the background of `advert-loop.mp4` is #E9EBE8, not the #ECECEC in `content.json`. Stored values are Y 218, U 127, V 127.
+  Too small to see alone, but it can show as an edge when the film sits on a page of the same colour.
+- **Cause:** `overlay` works in YUV unless told otherwise, so the colour is converted twice and rounded both times.
+- **Proposed fix:** `overlay=shortest=1:format=gbrp` in `onColor`. On a still with the same filter it gives Y 219, U 128, V 128, which is exact.
+- **Workaround used:** none. The transparent WebM and MOV have no background, so they are not affected.
+
 ## 2026-12-25 · Logged by the kck film run
 
 ### E-OPEN-5 · `voice.mjs` / `finalize.mjs` line levels · med · **open**
