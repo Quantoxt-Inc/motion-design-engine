@@ -2,9 +2,6 @@
 
 Thanks for helping. Bug reports, ideas, docs and code are all welcome.
 
-**Licence first.** This repo doesn't have a licence yet; one is on its way. Until it's here, please open issues and
-ideas. Pull requests can be opened and discussed, but we merge outside code only once the licence is in.
-
 ## Report a bug or suggest something
 
 [Open an issue](https://github.com/Quantoxt-Inc/motion-design-engine/issues/new/choose). For a security problem, follow
@@ -47,7 +44,7 @@ npm run studio    # the web UI
 - Client or private material: films, briefs, logos, footage. `.gitignore` keeps the usual folders out, so don't force-add them.
 - Keys, tokens or `.env` files.
 - Fonts, music, images or code you don't have the right to share. If you add someone else's work, say where it's from and
-  include its licence.
+  include its licence, and list it in `THIRD-PARTY.md`.
 
 ## Using AI tools
 
@@ -55,6 +52,6 @@ Fine, this project is built with them. You are still the author: read every line
 
 ## Your contribution's licence
 
-Once the licence is in the repo, anything you contribute is released under that same licence. Only send work you have the right to share.
+This project is [Apache 2.0](LICENSE). Anything you contribute is released under that same licence. Only send work you have the right to share.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).

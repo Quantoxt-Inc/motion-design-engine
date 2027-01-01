@@ -7,6 +7,9 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased
 
+### Apache 2.0
+- The repo is open source: `LICENSE`, `NOTICE`, and `THIRD-PARTY.md` for the fonts and icons made by others.
+
 ### Smaller repo, all of it free
 - The portable skill in `skill/` is gone, with its installer and the paid `premium/` pack. Clone the repo instead.
   The skill film agents use stays in `.agents/skills/motion-reel/`.

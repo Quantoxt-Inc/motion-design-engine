@@ -133,3 +133,8 @@ them either.
 ## Contributing
 
 Issues, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+[Apache 2.0](LICENSE). You can use, change and sell what you make with it, commercially too. Fonts and icons by others keep
+their own licences: [THIRD-PARTY.md](THIRD-PARTY.md).
