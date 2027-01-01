@@ -7,12 +7,10 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased
 
-### Smaller repo
-- `lab/`, `research_notes/`, `reports/` and the store listing draft are no longer in git. They are working notes the engine never reads.
-
-### The skill follows `master`
-- `ensure-engine.sh` installs the latest `master` instead of a pinned tag. `engine.lock`, `--update` and the `v1.0.0` tag are gone.
-- Each version installs to `~/.motion-engine/<commit>/`, so an update never changes the folder a film is using. Offline, it uses the last one installed.
+### Smaller repo, all of it free
+- The portable skill in `skill/` is gone, with its installer and the paid `premium/` pack. Clone the repo instead.
+  The skill film agents use stays in `.agents/skills/motion-reel/`.
+- `lab/`, `research_notes/`, `reports/`, `prompts/` and `docs/knowledge-base.md` are no longer in git. Nothing in the engine read them.
 
 ### Faster renders
 - The renderer reads raw canvas pixels instead of PNG screenshots, 2-3x faster. Details in `docs/parallel-render.md`.
@@ -61,22 +59,15 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
   need their own workaround. New `clipped` failure: text resting partly cut off by its clip. Template line masks use it, and its title and small
   line are now anchored. Films that don't call `L.clip` check exactly as before.
 
-### Portable skill scaffold (`skill/motion-reel/`)
-- New source of truth for the distributable skill: `SKILL.md` (pipeline with `$MOTION_ENGINE` paths,
-  films in the user's `./motion/<name>/`, chat approvals instead of the studio),
-  `scripts/ensure-engine.sh` (install / doctor / `--prune`, idempotent via `.ready`).
+### Films outside the repo
 - New engine CLI: `approve.mjs --dir <film> shotlist|primary [--revoke]` records a human approval in
   `docs/approvals.json` without the studio, in the same shape the studio writes, so the render gates accept it.
-- Dir assumptions corrected for external use: engine help text says `--dir <film-dir>`,
-  `sfx.mjs` accepts `--dir/--cues/--out` (legacy positionals still work), template README scaffolds to `<film-dir>/`.
-  Template `index.html` `./lib/…` imports keep working outside the repo via the renderers' engine-root fallback.
-- `premium/` (paid pack): recipe sheet (7 proven moves from `lib/recipes.js`), 3 brand
-  presets distilled from shipped films, standalone client brief template. Ships in
-  `motion-reel-pro.zip` (Gumroad) and the pro Agensi listing; buyer `README.md` in both zips.
+- `sfx.mjs` accepts `--dir/--cues/--out` (legacy positionals still work). A film's `./lib/…` imports work outside the repo
+  through the renderers' engine-root fallback.
 
-### Skill installs skip the native build
+### Installs can skip the native build
 - Studio-only deps (`node-pty`, `@xterm/*`, `ws`) moved to `optionalDependencies`, so
-  `npm ci --omit=optional` (what `ensure-engine.sh` runs) skips the native build. Plain `npm install`
+  `npm ci --omit=optional` skips the native build. Plain `npm install`
   still installs them; the studio stays a clone-the-repo feature.
 
 ## 2026-11-04

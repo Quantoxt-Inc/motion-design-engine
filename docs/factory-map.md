@@ -126,9 +126,7 @@ MOTION DESIGN/
                             # --voices, --dry. Takes cached in out/voice/. Key in ~/.config/motion-studio/, never in the repo
   beats.py                  # measure a supplied track → beats.json (librosa)
   sfx.mjs                   # synthesize click/pop/thump/whoosh → sfx.wav
-  prompts/critique-pass.txt # the watch-your-own-frames scoring prompt
   docs/
-    knowledge-base.md       # the ritual (Movez course, distilled)
     patterns.md             # Pattern A (product reel) vs Pattern B (educational)
     parallel-render.md      # why parallel is safe + framemd5 verification
     LESSONS.md              # factory-level lessons, curated by hand — agents never read or write it
