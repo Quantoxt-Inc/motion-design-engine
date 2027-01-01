@@ -12,6 +12,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
+import { inside } from './lib/system.mjs';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { serve } from './lib/serve.mjs';
@@ -81,7 +82,7 @@ const outArg = sarg('out', '');
 // A partial draft (--from/--dur) gets its window in the name, so it never replaces the full-film scan.mp4 the gate trusts.
 const WIN = SMALL && (flag('from') || flag('dur')) ? `_${FROM.toFixed(2)}-${(FROM + DUR).toFixed(2)}` : '';
 const OUT = !outArg ? join(DIR, 'out', `${ANIM ? 'animatic' : SCAN ? 'scan' : 'silent'}${WIN}.mp4`)
-  : resolve(outArg).startsWith(DIR + '/') ? resolve(outArg) : resolve(DIR, outArg);
+  : inside(resolve(outArg), DIR) ? resolve(outArg) : resolve(DIR, outArg);
 const N = arg('workers', availableParallelism());
 const AHEAD = 2;                                   // frames queued per worker (bounds memory)
 mkdirSync(join(DIR, 'out'), { recursive: true });

@@ -3,6 +3,7 @@
 import { cp, readFile, writeFile, readdir, stat, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readdirSync, mkdirSync, cpSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import { inside } from '../../lib/system.mjs';
 import { createHash } from 'node:crypto';
 import { parse, readBack, briefTitle } from '../../studio/brief.mjs';
 import { readResult } from '../lib/gate.mjs';
@@ -75,7 +76,7 @@ export async function finalFiles(root, slug, format = null) {
 export function mediaPath(root, slug, rel) {
   if (typeof rel !== 'string' || !/^[a-z0-9_./-]+\.png$/i.test(rel) || rel.includes('..')) return null;
   const file = normalize(join(jobDir(root, slug), 'out', rel));
-  return file.startsWith(join(jobDir(root, slug), 'out') + '/') && existsSync(file) ? file : null;
+  return inside(file, join(jobDir(root, slug), 'out')) && existsSync(file) ? file : null;
 }
 
 // Copy pge/_template → pge/jobs/<slug>, put the brief in docs/brief.md, and set job.json formats from it.

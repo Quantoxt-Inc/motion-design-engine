@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTerminals, command, appendLog } from './terminal.mjs';
+import { startable } from '../lib/system.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-term-'));
 mkdirSync(join(root, 'brands', 'acme', 'out'), { recursive: true });
@@ -248,7 +249,7 @@ test('revision notes: a new agent follows revisions.md; a running one gets them 
   spawned[0].exit(0);
   // A custom command isn't typed into.
   assert.equal(t.start('rev', { revision: true, runner: 'custom', command: 'my-agent <brief>' }).status, 201);
-  assert.match(spawned[1].args[1], /^my-agent brands\/rev\/docs\/revisions\.md$/);
+  assert.deepEqual(spawned[1].args, startable('bash', ['-lc', 'my-agent brands/rev/docs/revisions.md']).args);
   assert.equal(t.start('rev', { revision: true, runner: 'claude' }).status, 409);
   assert.equal(spawned[1].input, '');
   spawned[1].exit(0);
@@ -260,7 +261,7 @@ test('re-check: runs the job\'s own commands, no agent, and never on top of some
   const t = createTerminals({ root, spawn, opencode: noOpencode, recheck: () => ({ line: 'node check.mjs --dir brands/chk' }) });
   const r = t.start('chk', { recheck: true });
   assert.equal(r.status, 201);
-  assert.deepEqual(spawned[0].args, ['-lc', 'node check.mjs --dir brands/chk']);
+  assert.deepEqual(spawned[0].args, startable('bash', ['-lc', 'node check.mjs --dir brands/chk']).args);
   assert.equal(t.start('chk', { recheck: true }).status, 409);
   spawned[0].exit(0);
   const no = createTerminals({ root, spawn, opencode: noOpencode, recheck: () => ({ status: 409, error: 'Delivered.' }) });

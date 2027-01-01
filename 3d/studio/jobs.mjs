@@ -3,6 +3,7 @@
 import { cp, readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises'
 import { existsSync, readdirSync, mkdirSync, cpSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { slashed } from '../../lib/system.mjs'
 import { parse, readBack, briefTitle } from '../../studio/brief.mjs'
 import { createRefs } from '../../studio/refs.mjs'
 import { openNotes, writeNotesMd } from '../../studio/edits.mjs'
@@ -112,7 +113,7 @@ export async function deliveryFiles(root, slug, part = null) {
     if (part && f.part !== part) continue
     if (!f.folder) { list.push({ name: `${slug}/${f.name}`, file: join(dir, f.name) }); continue }
     for (const e of await readdir(join(dir, f.name), { recursive: true, withFileTypes: true }))
-      if (e.isFile()) { const file = join(e.parentPath, e.name); list.push({ name: `${slug}/${file.slice(dir.length + 1)}`, file }) }
+      if (e.isFile()) { const file = join(e.parentPath, e.name); list.push({ name: `${slug}/${slashed(file.slice(dir.length + 1))}`, file }) }
   }
   return list
 }

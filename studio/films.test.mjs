@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { writeResult } from '../lib/gate.mjs';
 import { scaffold, gates, shotlist, approveShotlist, revokeShotlist, approvePrimary, revokePrimary, films, briefDrift, syncBrief, attention, makeVersion, splitVersion, versions, makeRevision, reviseFilm, recheckFilm, filmLocked, revisionSource } from './films.mjs';
 import { addNote, readContent } from './edits.mjs';
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { parse, serialize } from './brief.mjs';
 
 const REAL = fileURLToPath(new URL('..', import.meta.url));
@@ -132,7 +132,7 @@ test('shotlist approval is tied to the exact text you read', async () => {
   const v1 = await shotlist(root, 'acme');
   assert.equal(v1.approval, null);
   // the hash matches what `sha256sum` prints, so the agent can verify from the shell
-  assert.equal(v1.sha256, execFileSync('sha256sum', [join(dir, 'docs/shotlist.md')], { encoding: 'utf8' }).split(' ')[0]);
+  assert.equal(v1.sha256, createHash('sha256').update(readFileSync(join(dir, 'docs/shotlist.md'))).digest('hex'));
 
   // approving a version you didn't see is refused
   assert.equal((await approveShotlist(root, 'acme', 'deadbeef')).status, 409);

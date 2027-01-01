@@ -44,5 +44,5 @@ test('film transcript: oldest first, resumes once, screen log only as fallback',
 });
 
 test('project folder name matches Claude Code', () => {
-  assert.equal(claudeProjectDir('/home/q/Documents/MOTION DESIGN', '/h'), '/h/projects/-home-q-Documents-MOTION-DESIGN');
+  assert.equal(claudeProjectDir('/home/q/Documents/MOTION DESIGN', '/h'), join('/h', 'projects', '-home-q-Documents-MOTION-DESIGN'));
 });
