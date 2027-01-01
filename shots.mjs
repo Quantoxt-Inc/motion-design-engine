@@ -26,6 +26,13 @@ const DUR = film.dur ?? 20, TMP = join(DIR, 'out/_shots');
 const OUT = (...f) => join(DIR, 'out', ...f);
 const fail = (msg) => { console.error(msg); process.exit(2); };
 
+// Times are checked before anything opens: a missing one used to give a sheet of black cells and exit 0.
+const nums = rest.map(Number), finite = nums.every(Number.isFinite);
+if (mode === 'strip' && !(finite && nums.length >= 2 && (nums[2] === undefined || (Number.isInteger(nums[2]) && nums[2] > 0)))) {
+  fail('Usage: node shots.mjs strip <from> <to> [frames, default 12]   e.g. strip 6.0 8.0 12');
+}
+if (mode === 'at' && !(finite && nums.length)) fail('Usage: node shots.mjs at <time> [<time> …]   e.g. at 1.0 4.2');
+
 // Which sizes to shoot: film.json's own, one named format, or all of them.
 const all = film.formats ?? [];
 const fmtArg = opt('format');
@@ -143,7 +150,7 @@ async function shoot({ name, w: W, h: H }) {
     tile(10, Math.ceil(grid.length / 10), 216, OUT(`beats${sfx}.png`));
     console.log(OUT(`beats${sfx}.png`), `(${grid.length} frames from ${film.beats || '0.5s grid'})`);
   } else if (mode === 'strip') {
-    const [a, b, k = 12] = rest.map(Number);
+    const [a, b, k = 12] = nums;
     const times = k > 1 ? Array.from({ length: k }, (_, i) => a + (b - a) * i / (k - 1)) : [a];
     for (const t of times) await frame(t);
     tile(times.length, 1, 240, OUT(`strip${sfx}.png`));
@@ -158,7 +165,7 @@ async function shoot({ name, w: W, h: H }) {
     tile(cols, Math.ceil(n / cols), W > H ? 384 : 216, OUT(`contact${sfx}.png`), false);   // delivery sheet: no debug numbers
     console.log(OUT(`contact${sfx}.png`), `(${n} bars × 1 still, ${bar.toFixed(3)}s each)`);
   } else if (mode === 'at') {
-    for (const t of rest.map(Number)) await frame(t, null, OUT(`at_${t.toFixed(2)}${sfx}.png`));
+    for (const t of nums) await frame(t, null, OUT(`at_${t.toFixed(2)}${sfx}.png`));
   } else if (mode === 'events') {
     const { events, transforms, scenes } = await page.evaluate(() => ({ events: window.EVENTS, transforms: window.TRANSFORMS,
       scenes: (window.SCENES ?? []).map((x) => ({ from: x.from, to: x.to, layer: !!x.layer })) }));

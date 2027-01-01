@@ -15,6 +15,12 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
   The skill film agents use stays in `.agents/skills/motion-reel/`.
 - `lab/`, `research_notes/`, `reports/`, `prompts/` and `docs/knowledge-base.md` are no longer in git. Nothing in the engine read them.
 
+### Bug fixes
+- Voice lines all come out at the same level, so quiet takes no longer sink under the music (E-OPEN-5).
+- 3D exports and looks sheets keep the exact background colour (E-OPEN-6).
+- `shots.mjs strip` and `at` refuse missing or bad times instead of making a black sheet (E-OPEN-4).
+- `ws` 8.23.4, for five security fixes.
+
 ### Faster renders
 - The renderer reads raw canvas pixels instead of PNG screenshots, 2-3x faster. Details in `docs/parallel-render.md`.
 

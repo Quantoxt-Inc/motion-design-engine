@@ -19,26 +19,32 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 
 ## 2026-12-29 · Logged by the advert 3D run
 
-### E-OPEN-6 · `3d/export.mjs` `onColor` · low · **open**
+### E-OPEN-6 · `3d/export.mjs` `onColor` · low · **fixed 2027-01-01**
 - **Symptom:** the background of `advert-loop.mp4` is #E9EBE8, not the #ECECEC in `content.json`. Stored values are Y 218, U 127, V 127.
   Too small to see alone, but it can show as an edge when the film sits on a page of the same colour.
 - **Cause:** `overlay` works in YUV unless told otherwise, so the colour is converted twice and rounded both times.
-- **Proposed fix:** `overlay=shortest=1:format=gbrp` in `onColor`. On a still with the same filter it gives Y 219, U 128, V 128, which is exact.
+- **Fix:** the overlay works in RGB (`onFlat` in `3d/lib/color.mjs`). The on-colour stills and the looks sheet in `3d/render.mjs` had the same bug
+  (#E9E9EA came out as #E8E8E8), so they are fixed too.
+- **Verified:** `3d/lib/color.test.mjs` (4 colours exact, video Y 219 U 128 V 128). Exported a copy of `advert`: Y 219, was 218.
 - **Workaround used:** none. The transparent WebM and MOV have no background, so they are not affected.
 
 ## 2026-12-25 · Logged by the kck film run
 
-### E-OPEN-5 · `voice.mjs` / `finalize.mjs` line levels · med · **open**
+### E-OPEN-5 · `voice.mjs` / `finalize.mjs` line levels · med · **fixed 2027-01-01**
 - **Symptom:** on `brands/kck` 3 of 9 voice lines could not be heard over the music, 1 was weak. Finalize still reported a correct -14 LUFS.
 - **Cause:** ElevenLabs takes came back up to 12 dB apart (mean -12.3 to -25.8 dB). `voice.mjs` places them as they are, and `finalize.mjs` sets one gain
   from the whole track's loudness.
-- **Proposed fix:** level each take when it is placed (speech-gated RMS, then a peak limiter), and warn when lines differ by more than 3 dB.
+- **Fix:** `voice.mjs` brings every take to the same speech level as it places it (`levelTake` in `lib/voice.mjs`: pauses don't count, peaks are limited),
+  and warns if lines still end up more than 3 dB apart. Cached takes stay as they came, so nothing is paid for again.
+- **Verified:** new test in `lib/voice.test.mjs`. On copies of `kck` and `advert-video` with their cached takes: lines 0.0 dB apart, same word timings,
+  finalize still lands on -14.0 LUFS. Nobody has listened to it yet.
 - **Workaround used (brand only):** `brands/kck/tools/level-voice.mjs`, run after `voice.mjs`. Lines now within 1.1 dB.
 
-### E-OPEN-4 · `shots.mjs strip` without times · low · **open**
+### E-OPEN-4 · `shots.mjs strip` without times · low · **fixed 2027-01-01**
 - **Symptom:** `node shots.mjs strip --dir brands/kck` writes a sheet of black cells, prints `NaN NaN …` as the times and exits 0.
 - **Cause:** the start and end times are read with `Number()` and never checked.
-- **Proposed fix:** stop with a usage line when either is not a number.
+- **Fix:** `strip` and `at` check their times before the browser opens, print a usage line and exit 2.
+- **Verified:** `lib/shots.test.mjs`; a normal `strip` and `at` still work.
 - **Workaround used:** `shots.mjs events` plus a 5-stills-a-second sheet made from `out/scan.mp4`.
 
 ## 2026-10-10 · Logged by the massive-barbecue film run

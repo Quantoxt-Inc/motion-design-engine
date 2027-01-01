@@ -40,7 +40,8 @@ const cell = Math.round(w / 2), cellH = Math.round(h / 2)
 const inputs = list.flatMap((s) => ['-i', join(folder, `${s.file}.png`)])
 const sheet = join(dir, 'out', has('looks') ? 'looks.png' : 'loop.png')
 // Laid on the colour at full size, then scaled: scaling a cut-out first drags black in along its edge.
-const steps = list.map((_, i) => `[${i ? `t${i - 1}` : 'bg'}][${i}]overlay=${(i % cols) * w}:${Math.floor(i / cols) * h}[t${i}]`)
+// gbrp: overlay's default is YUV, which shifts the background colour (lib/color.mjs).
+const steps = list.map((_, i) => `[${i ? `t${i - 1}` : 'bg'}][${i}]overlay=${(i % cols) * w}:${Math.floor(i / cols) * h}:format=gbrp[t${i}]`)
 execFileSync('ffmpeg', ['-y', '-v', 'error', ...inputs, '-filter_complex',
   `color=${back}:s=${w * cols}x${h * rows}[bg];${steps.join(';')};[t${list.length - 1}]scale=${cell * cols}:${cellH * rows}:flags=area[out]`, '-map', '[out]', '-frames:v', '1', sheet])
 rmSync(target, { recursive: true, force: true })

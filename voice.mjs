@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { account, place, plan, speak, voices } from './lib/voice.mjs';
+import { account, levelTake, place, plan, speak, voices } from './lib/voice.mjs';
 
 const args = process.argv.slice(2), has = (k) => args.includes('--' + k);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
@@ -107,11 +107,21 @@ async function main() {
   const { lines: placed, problems } = place(lines, takes, dur);
   for (const l of placed) console.log(`  ${l.from.toFixed(2)}–${l.to.toFixed(2)}s  ${l.id}: ${l.text}`);
   if (problems.length) { console.error(`Doesn't fit, out/voice.wav not written:\n  - ${problems.join('\n  - ')}`); process.exit(1); }
-  const graph = placed.map((l, i) => `[${i}]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono,adelay=${Math.round(l.start * 48000)}S:all=1[v${i}]`);
-  // Padded to the film's length: finalize muxes with -shortest, so a short track would cut the picture.
-  execFileSync('ffmpeg', ['-y', '-v', 'error', ...placed.flatMap((l) => ['-i', file(l.key, 'mp3')]), '-filter_complex',
-    `${graph.join(';')};${placed.map((_, i) => `[v${i}]`).join('')}amix=inputs=${placed.length}:normalize=0:duration=longest,apad=whole_dur=${dur},atrim=0:${dur}[m]`,
-    '-map', '[m]', join(OUT, 'voice.wav')]);
+  // As long as the film: finalize muxes with -shortest, so a short track would cut the picture.
+  const SR = 48000, track = new Float32Array(Math.round(dur * SR)), levels = [];
+  for (const l of placed) {
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file(l.key, 'mp3'), '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 1e9 });
+    const x = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), at = Math.round(l.start * SR);
+    const { before, after } = levelTake(x, SR, Math.round((l.from - l.start) * SR), Math.min(x.length, Math.round((l.to - l.start) * SR)));
+    if (after === -Infinity) die(`"${l.id}" is silent: delete ${file(l.key, 'mp3')} and run again (it is paid for again)`);
+    for (let i = 0; i < x.length && at + i < track.length; i++) track[at + i] += x[i];
+    levels.push(after);
+    console.log(`  ${l.id}: level ${after >= before ? '+' : ''}${(after - before).toFixed(1)} dB`);
+  }
+  const spread = Math.max(...levels) - Math.min(...levels);
+  if (spread > 3) console.warn(`WARNING: lines are still ${spread.toFixed(1)} dB apart (${placed[levels.indexOf(Math.min(...levels))].id} is the quietest): listen to it`);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', '-', '-c:a', 'pcm_s16le', join(OUT, 'voice.wav')],
+    { input: Buffer.from(track.buffer) });
   writeFileSync(join(DIR, 'voice.timing.json'), JSON.stringify({ lines: placed.map(({ id, text, from, to, words }) => ({ id, text, from, to, words })) }, null, 1) + '\n');
   console.log(`→ out/voice.wav, voice.timing.json`);
 }

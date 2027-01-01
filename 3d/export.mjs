@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { join } from 'node:path'
 import { args, blockers, fail, fingerprint, loadJob, open, shot } from './lib/job.mjs'
 import { bundle } from './lib/bundle.mjs'
+import { onFlat } from './lib/color.mjs'
 
 const { opt } = args()
 let loaded
@@ -38,7 +39,7 @@ async function film(folder, frames, paint) {
   for (let i = 0; i < frames; i++) writeFileSync(join(folder, `${String(i).padStart(5, '0')}.png`), await paint(i))
   return ['-framerate', String(fps), '-i', join(folder, '%05d.png')]
 }
-const onColor = (input, out) => ffmpeg(...input, '-filter_complex', `color=${back}:s=${w}x${h}:r=${fps}[b];[b][0]overlay=shortest=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, ...BT709,
+const onColor = (input, out) => ffmpeg(...input, '-filter_complex', `${onFlat(back, w, h, fps)},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, ...BT709,
   '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', '-movflags', '+faststart', out)
 
 const started = Date.now(), print = fingerprint(dir)
@@ -60,7 +61,7 @@ async function images() {
       const file = join(done, `${name}-${v.name}-${W}x${H}.png`)
       writeFileSync(file, await shot(page, { view: v.name }))
       if (color && size === Math.max(...job.image.sizes)) {
-        await ffmpeg('-i', file, '-filter_complex', `color=${back}:s=${W}x${H}[b];[b][0]overlay`, '-frames:v', '1', file.replace('.png', '-on-color.png'))
+        await ffmpeg('-i', file, '-filter_complex', onFlat(back, W, H), '-frames:v', '1', file.replace('.png', '-on-color.png'))
       }
     }
   }
