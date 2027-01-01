@@ -7,6 +7,9 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased
 
+### Smaller repo
+- `lab/`, `research_notes/`, `reports/` and the store listing draft are no longer in git. They are working notes the engine never reads.
+
 ### The skill follows `master`
 - `ensure-engine.sh` installs the latest `master` instead of a pinned tag. `engine.lock`, `--update` and the `v1.0.0` tag are gone.
 - Each version installs to `~/.motion-engine/<commit>/`, so an update never changes the folder a film is using. Offline, it uses the last one installed.

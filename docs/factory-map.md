@@ -150,13 +150,6 @@ MOTION DESIGN/
     quantoxt/               # first film (FROZEN — do not modify): index.html, assets/,
                             # docs/, beats.json, music.mjs, out/ (quantoxt-vertical-1080x1920.mp4 et al.)
   .agents/skills/motion-reel/SKILL.md  # the factory door: one-sentence entry
-  eye/                          # a visual model's reports on the refs and our films (research input; film agents never read it)
-  lab/                          # reverse-pipeline lab (isolated): README, tokens.md (schema),
-                                # analyze.mjs (video → measurements + token draft), refs/<name>/
-                                # per reference (gitignored) + ours/<name>/ for our masters
-                                # (symlinked source; lab writes only into analysis/), findings.md
-                                # (cross-video rules), report.md (lab-vs-ours comparison).
-                                # Imports engine read-only, never writes outside lab/
 ```
 
 ## Conventions

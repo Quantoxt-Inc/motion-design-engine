@@ -25,13 +25,10 @@ _raw/*
 # Python bytecode (beats.py)
 __pycache__/
 
-# Lab references are other people's work, never pushed.
-lab/refs/*
-!lab/refs/.gitkeep
-# Lab runs: only the ones on our own films are shared.
-lab/ours/*
-!lab/ours/quantoxt/
-!lab/ours/unburn/
+# Research and the reverse-pipeline lab: working notes, kept on this computer only.
+/lab/
+/research_notes/
+/reports/
 
 # Image jobs (pge/): like films, each job and brief is client material; only the scaffold is shared.
 pge/jobs/*

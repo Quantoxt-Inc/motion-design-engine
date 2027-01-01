@@ -22,7 +22,6 @@ const SECRET = /(^|\/)\.env(\.|$)|secret|private[_-]?key|token/i;
 const walk = (d) => execFileSync('find', [d, '-type', 'f']).toString().trim().split('\n').filter(Boolean);
 for (const f of walk(SKILL)) {
   const rel = f.slice(SKILL.length + 1);
-  if (rel === 'LISTING.md') continue;                       // store copy, never shipped
   if (SECRET.test(rel)) fail(`possible secret in zip: ${rel}`);
   const buf = readFileSync(f);
   if (buf.includes(0)) fail(`binary file (Agensi ships text only): ${rel}`);
