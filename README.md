@@ -34,7 +34,7 @@ npm install
 npm install-scripts approve node-pty   # npm blocks native build scripts by default
 npm rebuild node-pty
 npx playwright install chromium
-npm test                                # should print: pass 46, fail 0
+npm test                                # every test should pass (fail 0)
 ```
 
 If `node-pty` isn't built, the studio still runs; only the in-browser terminal is disabled and
@@ -129,3 +129,7 @@ them either.
   `Host` headers. Don't expose its port.
 - Agents run as you, with your shell environment and API keys, in this folder. Custom commands run
   exactly as typed.
+
+## Contributing
+
+Issues, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).

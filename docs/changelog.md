@@ -7,6 +7,11 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ## Unreleased (towards v1.0.0, the first skill-pinned tag)
 
+### Open to contributors
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue forms and a pull request template.
+- Removed `docs/references/` (HyperFrames files; the originals are in their repo). The lab keeps runs on our own films only.
+- New image jobs work on a fresh clone: git had dropped the template's empty `docs/` folder.
+
 ### 3D engine (`3d/`)
 - New engine for 3D objects. One `object.js` gives stills, a transparent loop and an interactive piece. Tools: `render`, `approve`, `check`, `export`, `preview`.
 - Gates: the human approves a look, the checks pass on the current files, then `export.mjs` fills `out/delivery/`.
