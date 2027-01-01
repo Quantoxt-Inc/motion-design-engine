@@ -1,0 +1,39 @@
+name: Bug report
+description: Something is broken or wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead. Paste the error if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. npm run studio
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options: [Studio, Films, Images (pge), 3D, Setup, Docs, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: Your system
+      description: Operating system, plus the output of `node -v`, `ffmpeg -version` (first line) and `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures or files
+      description: This is public. Leave out client work, keys and anything private.
