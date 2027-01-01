@@ -5,7 +5,9 @@
 //  - Frame f is painted by worker f % N (one headless Chromium each).
 //  - Subframe times use the exact same expression as render.mjs → bit-identical t.
 //  - Frames are written to ONE ffmpeg in order, so tmix + x264 see the same stream.
-//  - Capture is CDP PNG with optimizeForSpeed: lighter zlib, identical pixels.
+//  - Capture reads the canvas directly and averages the blur samples in the page, rounded like ffmpeg's tmix
+//    (lib/capture.mjs). A film that needs more than its canvas falls back to CDP PNG screenshots, as does
+//    --capture png. Both give ffmpeg identical pixels.
 // See docs/parallel-render.md.
 import { chromium } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
@@ -14,6 +16,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { serve } from './lib/serve.mjs';
+import { installCapture, whyNotRaw } from './lib/capture.mjs';
 import { blockers, formatBlockers } from './lib/gate.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? Number(process.argv[i + 1]) : d; };
@@ -87,9 +90,14 @@ const total = Math.round(DUR * FPS * SUB);        // subframes, same count as re
 const frames = Math.ceil(total / SUB);
 const tOf = (i) => FROM + (i - (SUB - 1)) / (FPS * SUB);   // identical to render.mjs
 
-const srv = await serve(DIR, [dirname(fileURLToPath(import.meta.url))]);
+const posted = new Map();                          // raw frames sent by the pages, until their turn to encode
+const srv = await serve(DIR, [HERE], (url, body) => {
+  const f = Number(url.searchParams.get('f'));
+  if (!url.searchParams.has('f') || body.length !== W * H * 3) throw new Error('not a frame');
+  posted.set(f, body);
+});
 const browsers = [];
-let ff;
+let ff, redo = false;
 try {
   const workers = await Promise.all(Array.from({ length: N }, async () => {
     const browser = await chromium.launch();
@@ -103,9 +111,19 @@ try {
     return { page, cdp, queue: Promise.resolve() };
   }));
 
+  const mode = sarg('capture', 'auto');
+  if (!['auto', 'png'].includes(mode)) throw new Error(`--capture ${mode}: use auto or png`);
+  const why = mode === 'png' ? '--capture png' : await whyNotRaw(workers[0].page, workers[0].cdp,
+    { w: W, h: H, times: [0, DUR / 2, Math.max(0, DUR - 1 / FPS)].map((t) => FROM + t) });
+  const RAW = !why;
+  if (RAW) await Promise.all(workers.map((w) => installCapture(w.page, SUB, srv.url + '__frame')));
+  console.log(RAW ? 'capture: raw canvas' : `capture: png screenshots, slower (${why})`);
+
   const vf = `tmix=frames=${SUB},select='eq(mod(n\\,${SUB})\\,${SUB - 1})',setpts=N/${FPS}/TB`;
-  ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(FPS * SUB), '-i', '-',
-    '-vf', vf, '-r', String(FPS), '-c:v', 'libx264', '-crf', String(CRF),
+  const input = RAW
+    ? ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-video_size', `${W}x${H}`, '-framerate', String(FPS), '-i', '-']
+    : ['-f', 'image2pipe', '-framerate', String(FPS * SUB), '-i', '-', '-vf', vf];
+  ff = spawn('ffmpeg', ['-y', '-v', 'error', ...input, '-r', String(FPS), '-c:v', 'libx264', '-crf', String(CRF),
     // Scan: one keyframe only. A keyframe re-quantizes the whole picture, which holds.mjs reads as a pop.
     ...(SCAN ? ['-x264-params', 'keyint=infinite:scenecut=0'] : []),
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT],
@@ -113,6 +131,17 @@ try {
   const ffDone = new Promise((r, j) => ff.on('close', (c) => (c === 0 ? r() : j(new Error(`ffmpeg exited ${c}`)))));
   ff.stdin.on('error', () => {});   // ffmpeg quit early: ffDone carries its exit code instead of an EPIPE stack
   ffDone.catch(() => {});
+
+  async function paintRaw(w, f) {
+    const times = [];
+    for (let i = f * SUB; i < Math.min((f + 1) * SUB, total); i++) times.push(tOf(i));
+    if (times.length < SUB) return [];              // tmix drops an incomplete last frame too
+    const r = await w.page.evaluate(([f, times]) => window.__capture(f, times), [f, times]);
+    if (r !== 'ok') { redo = true; throw new Error(`frame ${f}: the canvas is ${r}`); }
+    const body = posted.get(f);
+    posted.delete(f);
+    return [body];
+  }
 
   async function paint(w, f) {
     const pngs = [];
@@ -130,7 +159,7 @@ try {
   const enqueue = (f) => {
     if (f >= frames) return;
     const w = workers[f % N];
-    const job = w.queue.then(() => paint(w, f));
+    const job = w.queue.then(() => (RAW ? paintRaw : paint)(w, f));
     w.queue = job.catch(() => {});
     jobs.set(f, job);
   };
@@ -151,9 +180,14 @@ try {
   await ffDone;
 } catch (err) {
   ff?.kill('SIGKILL');
-  console.error(err);
-  process.exitCode = 1;
+  if (!redo) { console.error(err); process.exitCode = 1; }
 } finally {
   await Promise.all(browsers.map((b) => b.close().catch(() => {})));
   srv.close();
+}
+
+// The canvas turned out see-through partway: start over with screenshots, which include the page behind it.
+if (redo) {
+  console.warn('The canvas has see-through pixels: rendering again with png screenshots.');
+  process.exitCode = spawnSync(process.execPath, [process.argv[1], '--capture', 'png', ...process.argv.slice(2)], { stdio: 'inherit' }).status ?? 1;
 }

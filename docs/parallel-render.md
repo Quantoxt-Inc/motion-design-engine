@@ -12,6 +12,30 @@ node render-parallel.mjs --fps 60 --dur 20 --sub 4 --w 1080 --h 1920 --workers 3
 
 `render.mjs` is unchanged and stays the reference implementation.
 
+## Update 2027-01-01: raw canvas capture
+
+PNG screenshots were still the main cost, so `render-parallel.mjs` no longer takes them by default (`lib/capture.mjs`):
+
+1. The page paints each blur sample and reads the pixels straight from the canvas (`getImageData`, ~3.5 ms against ~80 ms for the fast PNG).
+2. The page averages the samples itself, rounded like ffmpeg's `tmix` (`floor(sum / n + 0.5)`, checked for every possible sum at 12 sample counts).
+3. One rgb24 picture per video frame is posted to the renderer, where there used to be one PNG per sample. ffmpeg gets it as `rawvideo`, with no `tmix`.
+
+The MP4 is byte-identical to the PNG path and to `render.mjs`. Post the picture as a `Blob`: a bare typed array took ~10x longer (224 ms against 24 ms).
+
+It falls back to PNG screenshots, and says why, when the page has anything besides `<canvas id="c">`, when three test screenshots don't match
+the canvas, or when the canvas has see-through pixels (found mid-render: it starts over). `--capture png` forces the old path.
+
+Measured and not used (i7-1185G7, Iris Xe):
+| Idea | Result |
+|---|---|
+| GPU drawing (full Chromium, Vulkan, canvas pinned to the GPU) | kck draw 19.6 to 10.1 ms, narrative-nexus-v2 no gain; reads twice as slow (3.6 to 7.1 ms) and every sampled frame has different pixels |
+| More than 3 workers | no clear gain: drawing now fills the 4 cores |
+| Hiding the canvas so Chromium skips painting its window | no gain |
+
+What is left is mostly the film's own drawing. Large `shadowBlur` is a likely cost to look at next; it has not been profiled.
+
+The sections below describe the PNG path, which is still the fallback.
+
 ## Why the old render was slow
 
 Measured per subframe (one of the 4 motion-blur samples that make up each video frame):
