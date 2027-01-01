@@ -1,38 +1,30 @@
 #!/usr/bin/env bash
-# Install / verify / update the motion-reel engine. Idempotent: safe to run at the start of every film.
-#   bash ensure-engine.sh                 install the engine.lock tag if missing, doctor the machine
-#   bash ensure-engine.sh --update        install the newest tag and rewrite engine.lock
-#   bash ensure-engine.sh --prune         delete engine tags older than the current one
+# Install / verify the motion-reel engine. Idempotent: safe to run at the start of every film.
+#   bash ensure-engine.sh                 install the latest engine if missing, doctor the machine
+#   bash ensure-engine.sh --prune         delete every engine version except the current one
+# Each version gets its own folder, named after its commit, so an update never changes a folder a film is using.
+# Offline, it uses the last version installed.
 # Prints MOTION_ENGINE=<path> on success (eval it or export it by hand).
 set -euo pipefail
 
-SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOCK="$SKILL_DIR/engine.lock"
 HOME_DIR="${MOTION_ENGINE_HOME:-$HOME/.motion-engine}"
-REPO="https://github.com/Quantoxt-Inc/motion-design-engine.git"
+CURRENT="$HOME_DIR/current"
+BRANCH="master"
+REPO="https://github.com/Quantoxt-Inc/motion-design-engine"
+API="https://api.github.com/repos/Quantoxt-Inc/motion-design-engine/commits/$BRANCH"
 
 die() { echo "ensure-engine: $*" >&2; exit 1; }
 
-want=""
-if [[ "${1:-}" == "--update" ]]; then
-  tag="$(git ls-remote --tags --sort=-v:refname "$REPO" 2>/dev/null | head -1 | sed 's/.*refs\/tags\///;s/\^{}$//')"
-  [[ -n "$tag" ]] || die "could not list tags (network/git?). Pass a tag via: MOTION_TAG=vX.Y.Z bash ensure-engine.sh"
-  echo "$tag" > "$LOCK"
-  want="$tag"
-elif [[ "${1:-}" == "--prune" ]]; then
-  want="$(cat "$LOCK" 2>/dev/null || true)"
-  [[ -n "$want" ]] || die "no engine.lock to prune against"
+if [[ "${1:-}" == "--prune" ]]; then
+  want="$(cat "$CURRENT" 2>/dev/null || true)"
+  [[ -n "$want" && -f "$HOME_DIR/$want/.ready" ]] || die "no current engine to keep; run without --prune first"
   for d in "$HOME_DIR"/*/; do
-    [[ -d "$d" && "$(basename "$d")" != "$want" ]] && rm -rf "$d" && echo "pruned $(basename "$d")"
+    [[ "$(basename "$d")" == "$want" ]] || { rm -rf "$d"; echo "pruned $(basename "$d")"; }
   done
   echo "MOTION_ENGINE=$HOME_DIR/$want"
   exit 0
-else
-  want="${MOTION_TAG:-$(cat "$LOCK" 2>/dev/null || true)}"
-  [[ -n "$want" ]] || die "no tag: engine.lock is missing and MOTION_TAG is unset"
 fi
-
-ENGINE="$HOME_DIR/$want"
+[[ -z "${1:-}" ]] || die "unknown option: $1"
 
 # ── Doctor: Node, ffmpeg, git/tar for install ──
 node_major="$(node -v 2>/dev/null | sed 's/v\([0-9]*\).*/\1/')" || node_major=""
@@ -40,18 +32,32 @@ node_major="$(node -v 2>/dev/null | sed 's/v\([0-9]*\).*/\1/')" || node_major=""
 command -v ffmpeg >/dev/null || die "ffmpeg is required and was not found. Install it (e.g. apt/brew), then re-run."
 command -v ffprobe >/dev/null || die "ffprobe is required (it ships with ffmpeg) and was not found. Reinstall ffmpeg, then re-run."
 
-# ── Install the tag if missing ──
+# ── Find the latest commit ──
+sha=""
+if command -v git >/dev/null; then
+  sha="$(git ls-remote "$REPO.git" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)" || sha=""
+elif command -v curl >/dev/null && command -v tar >/dev/null; then
+  sha="$(curl -fsSL -H 'Accept: application/vnd.github.sha' "$API" 2>/dev/null)" || sha=""
+else
+  die "neither git nor curl+tar is available; install git, then re-run"
+fi
+if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+  want="${sha:0:12}"
+else
+  want="$(cat "$CURRENT" 2>/dev/null || true)"
+  [[ -n "$want" && -f "$HOME_DIR/$want/.ready" ]] || die "could not reach GitHub and no engine is installed yet. Check the network, then re-run."
+  echo "ensure-engine: could not reach GitHub, using the installed engine $want" >&2
+fi
+ENGINE="$HOME_DIR/$want"
+
+# ── Install it if missing ──
 if [[ ! -f "$ENGINE/.ready" ]]; then
-  mkdir -p "$HOME_DIR"
   rm -rf "$ENGINE"
+  mkdir -p "$ENGINE"
   if command -v git >/dev/null; then
-    git clone --depth 1 --branch "$want" "$REPO" "$ENGINE" >&2 || die "clone of tag $want failed"
-  elif command -v curl >/dev/null && command -v tar >/dev/null; then
-    mkdir -p "$ENGINE"
-    curl -fsSL "https://github.com/Quantoxt-Inc/motion-design-engine/archive/refs/tags/$want.tar.gz" \
-      | tar -xz -C "$ENGINE" --strip-components=1 || die "tarball fetch of tag $want failed"
+    (cd "$ENGINE" && git init -q && git fetch -q --depth 1 "$REPO.git" "$sha" && git checkout -q FETCH_HEAD) >&2 || die "download of engine $want failed"
   else
-    die "neither git nor curl+tar is available; install git, then re-run"
+    curl -fsSL "$REPO/archive/$sha.tar.gz" | tar -xz -C "$ENGINE" --strip-components=1 || die "download of engine $want failed"
   fi
   (cd "$ENGINE" && npm ci --omit=optional >&2) || die "npm ci failed in $ENGINE"
   if ! (cd "$ENGINE" && node -e "const {chromium}=require('playwright');process.exit(require('fs').existsSync(chromium.executablePath())?0:1)" 2>/dev/null); then
@@ -66,4 +72,5 @@ if ! (cd "$ENGINE" && node -e "const {chromium}=require('playwright');process.ex
   die "Chromium is missing for $ENGINE. Run: (cd $ENGINE && npx playwright install chromium)"
 fi
 
+echo "$want" > "$CURRENT"
 echo "MOTION_ENGINE=$ENGINE"

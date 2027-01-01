@@ -21,10 +21,9 @@ A relative `--out` stays inside `--dir`; without `--dir` a script works on the c
 
 ## 0. Ensure the engine (every run)
 
-The skill ships with two supporting files: `scripts/ensure-engine.sh` and `engine.lock`
-(the pinned engine tag). If you received the skill as files, run the script where it sits.
+The skill ships with one supporting file: `scripts/ensure-engine.sh`. If you received the skill as files, run the script where it sits.
 If your agent delivered the files as text, recreate the layout in a temp dir first
-(`skill/motion-reel/{SKILL.md,engine.lock,scripts/ensure-engine.sh}`), `chmod +x` the
+(`skill/motion-reel/{SKILL.md,scripts/ensure-engine.sh}`), `chmod +x` the
 script, then run it:
 
 ```sh
@@ -32,7 +31,8 @@ bash <skill-files>/scripts/ensure-engine.sh   # installs if missing, doctors the
 export MOTION_ENGINE="…"                      # the path it prints
 ```
 
-It is idempotent — re-running is a no-op once the pinned tag (`engine.lock`) is installed.
+It installs the latest engine, and re-running is a no-op until a newer one is out. Each version
+has its own folder: keep the `MOTION_ENGINE` path you started a film with until that film is done.
 If it reports something missing (Node ≥ 20, `ffmpeg`/`ffprobe`, Chromium), install that
 tool and re-run. It never installs anything with sudo itself.
 
@@ -107,4 +107,4 @@ tool and re-run. It never installs anything with sudo itself.
   meaningless hard cuts.
 - You cannot hear the mix. Ask a human to listen.
 - Found an engine bug? Work around it inside `./motion/<name>/` and say so in the
-  review log. Engine fixes ship with engine tags; your `engine.lock` stays pinned.
+  review log. The installer picks up engine fixes the next time it runs.

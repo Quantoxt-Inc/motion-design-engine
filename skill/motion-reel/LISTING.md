@@ -4,7 +4,7 @@
 
 | # | Name | Price | Contents |
 |---|---|---|---|
-| 1 | `motion-reel` (free) | Free | `motion-reel.zip`: SKILL.md + engine.lock + scripts/ensure-engine.sh |
+| 1 | `motion-reel` (free) | Free | `motion-reel.zip`: SKILL.md + scripts/ensure-engine.sh |
 | 2 | `motion-reel-pro` | $29 one-time (suggestion; check comparable listings at submit time) | `motion-reel-pro.zip`: free + `premium/` (brand presets, recipe sheets, brief templates) |
 
 Free first: builds downloads/reputation and drives traffic to the paid listing (Agensi's own
@@ -24,11 +24,11 @@ Agensi-delivered skill end to end.
 
 ## Reviewer notes (paste into submission — declare the installer behavior upfront)
 
-- On first use the skill clones a public GitHub repo at the pinned tag in `engine.lock`
-  (or its release tarball), runs `npm ci --omit=optional` and `npx playwright install
+- On first use the skill clones a public GitHub repo at the latest commit on `master`
+  (or its tarball), runs `npm ci --omit=optional` and `npx playwright install
   chromium` if missing, then renders locally. Network endpoints: github.com, npm
   registry, playwright CDN. No credentials, no exfiltration, no sudo, no files written
-  outside `~/.motion-engine/<tag>/` and the user's own film folder.
+  outside `~/.motion-engine/<commit>/` and the user's own film folder.
 - If review flags the installer model, the question back: is a clone-and-render skill
   acceptable as a Skill, or should this be listed differently?
 
@@ -46,7 +46,7 @@ Agensi-delivered skill end to end.
   Merchant of record: Gumroad collects/remits sales tax, nothing for you to file.
 - **Listing needs:** the short/long copy above, a cover (a `contact.png` or poster frame
   from a shipped film — real film output, not mockups), contents list
-  (`SKILL.md` + installer + pinned engine + `premium/`: recipe sheet, 3 brand presets,
+  (`SKILL.md` + installer + `premium/`: recipe sheet, 3 brand presets,
   client brief template), requirements (Node 20+, ffmpeg, agent with shell).
 - **Payout:** confirm Nigeria payout rail (bank vs PayPal) in Gumroad's settings before
   launch; PayPal payouts cost 2% with a $100 minimum.

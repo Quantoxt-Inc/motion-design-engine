@@ -5,7 +5,14 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ---
 
-## Unreleased (towards v1.0.0, the first skill-pinned tag)
+## Unreleased
+
+### The skill follows `master`
+- `ensure-engine.sh` installs the latest `master` instead of a pinned tag. `engine.lock`, `--update` and the `v1.0.0` tag are gone.
+- Each version installs to `~/.motion-engine/<commit>/`, so an update never changes the folder a film is using. Offline, it uses the last one installed.
+
+### Faster renders
+- The renderer reads raw canvas pixels instead of PNG screenshots, 2-3x faster. Details in `docs/parallel-render.md`.
 
 ### Open to contributors
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue forms and a pull request template.
@@ -53,8 +60,8 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 
 ### Portable skill scaffold (`skill/motion-reel/`)
 - New source of truth for the distributable skill: `SKILL.md` (pipeline with `$MOTION_ENGINE` paths,
-  films in the user's `./motion/<name>/`, chat approvals instead of the studio), `engine.lock` (pinned tag),
-  `scripts/ensure-engine.sh` (install / doctor / `--update` / `--prune`, idempotent via `.ready`).
+  films in the user's `./motion/<name>/`, chat approvals instead of the studio),
+  `scripts/ensure-engine.sh` (install / doctor / `--prune`, idempotent via `.ready`).
 - New engine CLI: `approve.mjs --dir <film> shotlist|primary [--revoke]` records a human approval in
   `docs/approvals.json` without the studio, in the same shape the studio writes, so the render gates accept it.
 - Dir assumptions corrected for external use: engine help text says `--dir <film-dir>`,
