@@ -204,6 +204,8 @@ Note: Unburn and NN v2's moving shares above predate the pace gate; Unburn's lab
 
 ## What do docs/references/ (HyperFrames material) contain, and what has been pulled already?
 
+> `docs/references/` was removed on 2027-01-01. The originals are at https://github.com/heygen-com/hyperframes, so links to it below no longer open.
+
 ### Takeaway
 `docs/references/` holds 21 HyperFrames/Remotion-style skills for a DOM + GSAP route that the engine deliberately does not use. Only five patterns have been ported, reimplemented for canvas; the large rule, transition and caption catalogs are untouched.
 
