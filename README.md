@@ -25,7 +25,7 @@ Agents can start from the proven moves in `lib/recipes.js` (`docs/recipes/sheet.
 | **An agent CLI**: any of [Claude Code](https://code.claude.com), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai), Gemini CLI, Copilot CLI, Qwen Code, Mistral Vibe, Goose, Droid, Kiro CLI or Auggie, logged in | builds the films | the studio's agent picker shows which are installed |
 | *Optional:* Python packages `numpy`, `librosa` | only for `beats.py` (beat grid from a supplied music track) | `python3 -c "import librosa"` |
 
-Tested on Linux. macOS should work; Windows is untested.
+Tested on Linux. Videos also work on Windows 11, tried in a virtual machine. macOS should work.
 
 ## Setup
 

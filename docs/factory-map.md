@@ -14,6 +14,8 @@ MOTION DESIGN/
     motion.js               # springs, track, indicator, swapAlpha, rng, presets (browser-only)
     hand.js                 # hand-drawn SVG ink: trace(), boil(), ink(), strokeLine()
     project.js              # fake-3D: rot/iso/cube/drawCube/turntable/parallax, hingeQuad/drawHinged (turn on a real edge)
+    system.mjs              # what differs on Windows: paths, finding and starting programs
+    cover.mjs               # copies the cover still to out/poster.png, without a shell
     serve.mjs               # static server; serves --dir, falls back to engine root for /lib/*
     holds.mjs               # pop + dead-hold analysis (pure; used by holds.mjs)
     texture.js              # grain (seeded tiles, pure in t) + vignette for flat colour

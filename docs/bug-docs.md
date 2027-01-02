@@ -9,6 +9,17 @@ Severity: **high** = breaks a real job · **med** = breaks a common option · **
 
 ---
 
+## 2027-01-02 · Found while running the engine on Windows 11
+
+### E-WIN-1 · paths, agents and two commands on Windows · high · fixed
+- **Symptom:** on Windows 14 of 153 tests failed. Film pages did not load, agents installed by npm were "not installed", and a film stopped at `holds.mjs` or the cover.
+- **Cause:** paths were compared with `/` only; `execFile` does not start a `.cmd`; a custom command went through `bash -lc`; `cp` does not exist there;
+  the metadata filter of ffmpeg reads the `:` and `\` of a Windows path as its own signs.
+- **Fix:** `lib/system.mjs` holds what differs (`slashed`, `inside`, `onPath`, `startable`, `runFile`), `lib/cover.mjs` copies the cover with Node, and
+  `holds.mjs` runs ffmpeg in the folder of its output and names the file without a path.
+- **Verified:** `lib/system.test.mjs`. All tests pass on Linux. In a Windows 11 virtual machine a film went from brief to finals in two formats, with a stand-in for the agent.
+  Images and 3D jobs were not tried there.
+
 ## 2027-01-01 · Found while writing the contributor files
 
 ### `pge/_template/` empty folders · high · fixed
