@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { serve } from './lib/serve.mjs';
 import { gpuMode, onCardLost, pickBrowser } from './lib/browser.mjs';
+import { proofTimes, startSkia, whyNotSkia } from './lib/skia.mjs';
 import { installCapture, whyNotRaw } from './lib/capture.mjs';
 import { blockers, formatBlockers } from './lib/gate.mjs';
 
@@ -96,12 +97,12 @@ const srv = await serve(DIR, [HERE], (url, body) => {
   if (!url.searchParams.has('f') || body.length !== W * H * 3) throw new Error('not a frame');
   posted.set(f, body);
 });
-const browsers = [];
+const browsers = [], skia = [];
 let ff, redo = false, lost = false;
 try {
   const { launch, card } = await pickBrowser(gpuMode(sarg('gpu'), film, DIR));   // one choice for all workers
   if (card) console.log(`3D on the graphics card: ${card}`);
-  const workers = await Promise.all(Array.from({ length: N }, async () => {
+  const openPage = async () => {
     const browser = await launch();
     browsers.push(browser);
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -112,15 +113,38 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const cdp = await page.context().newCDPSession(page);
     return { page, cdp, queue: Promise.resolve() };
-  }));
+  };
+  let workers = [await openPage()];
 
   const mode = sarg('capture', 'auto');
   if (!['auto', 'png'].includes(mode)) throw new Error(`--capture ${mode}: use auto or png`);
   const why = mode === 'png' ? '--capture png' : await whyNotRaw(workers[0].page, workers[0].cdp,
     { w: W, h: H, times: [0, DUR / 2, Math.max(0, DUR - 1 / FPS)].map((t) => FROM + t) });
   const RAW = !why;
-  if (RAW) await Promise.all(workers.map((w) => installCapture(w.page, SUB, srv.url + '__frame')));
-  console.log(RAW ? 'capture: raw canvas' : `capture: png screenshots, slower (${why})`);
+
+  // Flat films are drawn by Skia without a browser, once it has matched this page (lib/skia.mjs).
+  const engine = sarg('engine', 'auto');
+  if (!['auto', 'skia', 'chromium'].includes(engine)) throw new Error(`--engine ${engine}: use auto, skia or chromium`);
+  let no = engine === 'chromium' ? '--engine chromium' : card ? 'the film has 3D' : why;
+  if (!no) {
+    try {
+      skia.push(await startSkia(DIR, { w: W, h: H }));
+      no = await whyNotSkia(skia[0], workers[0].page, proofTimes(FROM, DUR));
+    } catch (e) { no = e.message; }
+  }
+  if (no && engine === 'skia') throw new Error(`--engine skia: ${no}`);
+  const SKIA = !no;
+  if (SKIA) {
+    await browsers.pop().close();
+    skia.push(...await Promise.all(Array.from({ length: N - 1 }, () => startSkia(DIR, { w: W, h: H }))));
+    workers = skia.map((s) => ({ skia: s, queue: Promise.resolve() }));
+  } else {
+    skia.splice(0).forEach((s) => s.close());
+    workers.push(...await Promise.all(Array.from({ length: N - 1 }, openPage)));
+  }
+  console.log(SKIA ? 'drawing: Skia, no browser (it matched Chromium)' : `drawing: Chromium (${no})`);
+  if (RAW && !SKIA) await Promise.all(workers.map((w) => installCapture(w.page, SUB, srv.url + '__frame')));
+  if (!SKIA) console.log(RAW ? 'capture: raw canvas' : `capture: png screenshots, slower (${why})`);
 
   const vf = `tmix=frames=${SUB},select='eq(mod(n\\,${SUB})\\,${SUB - 1})',setpts=N/${FPS}/TB`;
   const input = RAW
@@ -139,6 +163,11 @@ try {
     const times = [];
     for (let i = f * SUB; i < Math.min((f + 1) * SUB, total); i++) times.push(tOf(i));
     if (times.length < SUB) return [];              // tmix drops an incomplete last frame too
+    if (w.skia) {
+      const body = await w.skia.frame(times);
+      if (body === 'see-through') { redo = true; throw new Error(`frame ${f}: the canvas is see-through`); }
+      return [body];
+    }
     const r = await w.page.evaluate(([f, times]) => window.__capture(f, times), [f, times]);
     if (r !== 'ok') { redo = true; throw new Error(`frame ${f}: the canvas is ${r}`); }
     const body = posted.get(f);
@@ -186,6 +215,7 @@ try {
   ff?.kill('SIGKILL');
   if (!redo) { console.error(err); process.exitCode = 1; }
 } finally {
+  skia.forEach((s) => s.close());
   await Promise.all(browsers.map((b) => b.close().catch(() => {})));
   srv.close();
 }

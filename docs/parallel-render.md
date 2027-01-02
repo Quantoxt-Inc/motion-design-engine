@@ -1,6 +1,7 @@
 # Parallel render: how it works and why it's safe
 
-`render-parallel.mjs` is a faster twin of `render.mjs`. Same flags, same output file, **byte-identical video**.
+`render-parallel.mjs` is a faster twin of `render.mjs`. Same flags, same output file, **byte-identical video** when Chromium draws it (see the
+first update below for films drawn without a browser).
 On this machine (4 cores) a 20s film went from ~60 min to ~11 min.
 
 ```bash
@@ -11,6 +12,28 @@ node render-parallel.mjs --fps 60 --dur 20 --sub 4 --w 1080 --h 1920 --workers 3
 ```
 
 `render.mjs` is unchanged and stays the reference implementation.
+
+## Update 2027-01-02: flat films without a browser
+
+`render-parallel.mjs` draws flat films with Skia in Node (`@napi-rs/canvas`, `lib/skia.mjs`). Skia is the library Chromium draws with, so
+the pictures are the same. Chromium still draws 3D, and `render.mjs`, `shots.mjs`, `check.mjs`, `revise.mjs` and the studio still use it.
+
+- Before each render both draw the same moments of the film, two a second. Every pixel must match within 16 levels of 255 (the two round some
+  edge pixels differently). If not, or if the film uses something Skia can't do, Chromium renders it and the log says why.
+  Of 12 flat films, 10 matched. The other two each had one moment with a speck of up to 22x27 pixels drawn differently during fast motion. A speck
+  like that between two checked moments goes unseen.
+- `--engine chromium` or `--engine skia` decides for one run. Use `--engine chromium` for the framemd5 check against `render.mjs`, and use one
+  engine for all parts of a video that is rendered in pieces.
+- `@napi-rs/canvas` is an optional package. Without it every film goes to Chromium.
+- A film runs in its own process. It can read its own folder and the engine's, and can't write files, start programs or reach the network.
+- Text is now drawn at its true places in both (`lib/true-text.mjs`). Chromium used to round letter widths to whole pixels, so a line of text
+  can be about 1% wider or narrower than in a film rendered before this.
+
+Measured with 3 workers on 2s of film, start to finish: 7.1s to 4.4s for a very light film, 10.7s to 9.4s and 17.7s to 16.4s for real ones.
+The drawing takes as long in Skia as in Chromium (24.5 and 26.2 ms a picture in the heavy film). Only reading the pixels and moving them got faster,
+so a heavy film gains little. Five workers were no faster than three.
+
+Not used: skipping blur samples that equal the one before. In most films only 0 to 18% do.
 
 ## Update 2027-01-02: 3D on the graphics card
 

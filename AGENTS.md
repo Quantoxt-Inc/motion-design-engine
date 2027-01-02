@@ -26,7 +26,8 @@
 - Default renderer is parallel: `node render-parallel.mjs --dir brands/<name> --workers 3`
   (cores − 1 on this machine). Serial `render.mjs` stays the reference. After ANY
   renderer change, re-verify byte-identical output via the framemd5 check in
-  `docs/parallel-render.md`.
+  `docs/parallel-render.md` (with `--engine chromium`). Flat films are drawn by Skia, without a browser, after it has
+  matched Chromium on that film; the log says which one drew.
 - Dimensions, fps, duration, formats live in the brand's `film.json` — renderers
   and `shots.mjs` read it. Never hardcode sizes in scripts.
 - Fix pacing with `--animatic` (half size, 15fps, no blur, CRF 28) before full

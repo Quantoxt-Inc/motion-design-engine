@@ -21,7 +21,7 @@ Agents can start from the proven moves in `lib/recipes.js` (`docs/recipes/sheet.
 | **Node.js 20+** (tested on 24) | studio, renderers, scripts | `node -v` |
 | **ffmpeg + ffprobe** | encoding, audio mix, loudness, Library metadata | `ffmpeg -version` |
 | **C/C++ build tools + Python 3** (`gcc`, `g++`, `make`, `python3`) | builds `node-pty`, the studio's terminal | `gcc --version` |
-| **Playwright Chromium** | the renderers drive headless Chromium | installed by `npx playwright install chromium` |
+| **Playwright Chromium** | draws 3D films and checks every film | installed by `npx playwright install chromium` |
 | **An agent CLI**: any of [Claude Code](https://code.claude.com), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai), Gemini CLI, Copilot CLI, Qwen Code, Mistral Vibe, Goose, Droid, Kiro CLI or Auggie, logged in | builds the films | the studio's agent picker shows which are installed |
 | *Optional:* Python packages `numpy`, `librosa` | only for `beats.py` (beat grid from a supplied music track) | `python3 -c "import librosa"` |
 
