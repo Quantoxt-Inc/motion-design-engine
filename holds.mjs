@@ -12,7 +12,7 @@
 // Holds: the largest change in any region of a 34px-wide grid, so a small moving cursor still counts.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, rmSync, statSync, mkdirSync, readdirSync, renameSync, copyFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { analyze, parseMafd, regionMax, pace } from './lib/holds.mjs';
 import { writeResult } from './lib/gate.mjs';
 
@@ -33,8 +33,9 @@ const [n, d] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
   '-of', 'csv=p=0', FILE], { encoding: 'utf8' }).trim().split('/').map(Number);
 const fps = n / (d || 1);
 const tmp = join(DIR, 'out', '_holds.txt');
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', FILE, '-vf',
-  `scale=135:-2:flags=area,scdet=threshold=100,metadata=print:file=${tmp.replace(/([\\:'])/g, '\\$1')}`, '-f', 'null', '-']);
+// Just the name, from its own folder: a whole path in a filter needs escapes that differ between systems.
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', resolve(FILE), '-vf',
+  'scale=135:-2:flags=area,scdet=threshold=100,metadata=print:file=_holds.txt', '-f', 'null', '-'], { cwd: dirname(tmp) });
 const mafd = parseMafd(readFileSync(tmp, 'utf8'));
 rmSync(tmp, { force: true });
 const RW = 34, RH = (() => { const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries',
