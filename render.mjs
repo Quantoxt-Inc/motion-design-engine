@@ -1,10 +1,10 @@
 // node render.mjs --fps 60 --dur 15 --sub 4 --w 1080 --h 1920 [--from 0 --out out/silent.mp4 --dir <film-dir>]
-import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
+import { gpuMode, onCardLost, pickBrowser } from './lib/browser.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? Number(process.argv[i + 1]) : d; };
 const sarg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -19,8 +19,12 @@ const W = arg('w', film.w ?? 1080), H = arg('h', film.h ?? 1920), OUT = (() => {
 mkdirSync(join(DIR, 'out'), { recursive: true });
 
 const srv = await serve(DIR, [dirname(fileURLToPath(import.meta.url))]);
-const browser = await chromium.launch();
+const { launch, card } = await pickBrowser(gpuMode(sarg('gpu'), film, DIR));
+if (card) console.log(`3D on the graphics card: ${card}`);
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+let lost = false;
+onCardLost(page, () => { lost = true; });
 await page.goto(srv.url + `?w=${W}&h=${H}`);
 // Films may finish setup after the load event (e.g. `await fetch('film.json')` in a module),
 // so wait until the contract exists before touching it.
@@ -38,6 +42,7 @@ const total = Math.round(DUR * FPS * SUB);
 for (let i = 0; i < total; i++) {
   await page.evaluate((t) => window.seek(t), FROM + (i - (SUB - 1)) / (FPS * SUB));
   const png = await page.locator('#c').screenshot({ type: 'png' });
+  if (lost) { console.error('The graphics card dropped the 3D. Render again, or with --gpu off.'); ff.kill('SIGKILL'); process.exit(1); }
   if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once('drain', r));
   if (i % (FPS * SUB) === 0) console.log(`rendered ${FROM + i / (FPS * SUB)}s / ${FROM + DUR}s`);
 }

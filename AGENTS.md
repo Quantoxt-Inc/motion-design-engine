@@ -150,7 +150,7 @@
   `docs/recipes/sheet.png` before the shotlist. Adapt them: your words, sizes, timing, colours, and mark which you used in the shotlist. The same recipe at the
   same settings in film after film is how a house style turns into a template. Not every scene needs one.
 - A product on screen can be a real 3D device: `createDevice` from `lib/device.js` (phone, tablet, laptop, your screenshot on it, real light and shadow).
-  It costs about 0.6s per drawn pose on this machine and a hold costs nothing: a turn of a second or two is fine, a device moving for half the film is not.
+  It is drawn on the graphics card when there is one. Without one it costs about 0.6s per drawn pose. A hold costs nothing: a turn of a second or two is fine, a device moving for half the film is not.
   Time a second of it before quoting a render. Flat tilts and hinged cards stay with `lib/project.js`.
 
 ## Design references

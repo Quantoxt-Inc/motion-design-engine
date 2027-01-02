@@ -48,4 +48,5 @@ A phone, tablet or laptop with a screenshot on it, drawn by Three.js into its ow
 Measured 2026-11-04 in Playwright's headless Chromium (SwiftShader, no extra flags):
 - Same pixels on a repeat draw, after other poses, and in a second browser (`lib/device.test.mjs`), so parallel rendering stays safe.
 - About 0.6s per drawn pose at 1400–1500px, on one page. A pose equal to the last one (a hold) reuses the picture and costs nothing.
+- With a graphics card (used by itself since 2027-01-02, `docs/parallel-render.md`) a 3D film rendered about 9x faster. The numbers here are software.
 - At 60fps with `sub` 4 that is 240 poses per second of moving device, shared across the render workers. Not yet timed in a full film render: time a second first.

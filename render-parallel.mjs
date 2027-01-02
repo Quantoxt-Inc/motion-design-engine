@@ -9,13 +9,13 @@
 //    (lib/capture.mjs). A film that needs more than its canvas falls back to CDP PNG screenshots, as does
 //    --capture png. Both give ffmpeg identical pixels.
 // See docs/parallel-render.md.
-import { chromium } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { serve } from './lib/serve.mjs';
+import { gpuMode, onCardLost, pickBrowser } from './lib/browser.mjs';
 import { installCapture, whyNotRaw } from './lib/capture.mjs';
 import { blockers, formatBlockers } from './lib/gate.mjs';
 
@@ -97,12 +97,15 @@ const srv = await serve(DIR, [HERE], (url, body) => {
   posted.set(f, body);
 });
 const browsers = [];
-let ff, redo = false;
+let ff, redo = false, lost = false;
 try {
+  const { launch, card } = await pickBrowser(gpuMode(sarg('gpu'), film, DIR));   // one choice for all workers
+  if (card) console.log(`3D on the graphics card: ${card}`);
   const workers = await Promise.all(Array.from({ length: N }, async () => {
-    const browser = await chromium.launch();
+    const browser = await launch();
     browsers.push(browser);
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    onCardLost(page, () => { lost = true; });
     await page.goto(srv.url + `?w=${W}&h=${H}`);
     await page.waitForFunction(() => window.ready && typeof window.seek === 'function');   // setup may finish after load
     await page.evaluate(() => window.ready);
@@ -169,6 +172,7 @@ try {
   for (let f = 0; f < frames; f++) {
     const pngs = await jobs.get(f);
     jobs.delete(f);
+    if (lost) throw new Error('The graphics card dropped the 3D. Render again, or with --gpu off.');
     enqueue(f + AHEAD * N);
     for (const png of pngs) if (!ff.stdin.write(png)) await Promise.race([new Promise((r) => ff.stdin.once('drain', r)), ffDone]);
     if ((f + 1) % FPS === 0 || f === frames - 1) {

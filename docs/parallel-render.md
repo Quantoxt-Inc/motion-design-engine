@@ -12,6 +12,18 @@ node render-parallel.mjs --fps 60 --dur 20 --sub 4 --w 1080 --h 1920 --workers 3
 
 `render.mjs` is unchanged and stays the reference implementation.
 
+## Update 2027-01-02: 3D on the graphics card
+
+A film whose code draws real 3D (`createDevice`, Three.js, WebGL) now gets the computer's graphics card (`lib/browser.mjs`). 0.4s of a 3D
+film took 15 s, against 135 s in software. Flat films keep the software browser, and so does a computer without a usable card.
+
+- `"gpu": true` or `false` in `film.json` decides for a film, `--gpu on|off` for one run. Same flag on `render.mjs`, `shots.mjs`, `check.mjs`,
+  `revise.mjs`, and the 3D tools (`3d/check.mjs`, `3d/render.mjs`, `3d/export.mjs`).
+- Only the 3D goes on the card. With the 2D canvas there too, the two renderers gave different frames.
+- `render.mjs` and `render-parallel.mjs` still match, with 2 or 3 workers and with PNG screenshots.
+- The card's pixels differ slightly from software ones (SSIM 0.99). Parts of one video rendered at different times must use the same choice.
+- If the card drops the 3D in the middle of a render, the render stops instead of writing blank 3D.
+
 ## Update 2027-01-01: raw canvas capture
 
 PNG screenshots were still the main cost, so `render-parallel.mjs` no longer takes them by default (`lib/capture.mjs`):

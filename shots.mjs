@@ -10,12 +10,12 @@
 // Add --dir <film-dir> to target a film folder (all outputs go there).
 // Add --format <name> (from film.json "formats") or --format all to shoot other formats; outputs get a
 // _<format> suffix (beats_wide.png, at_1.00_wide.png). Without it: film.json's w/h, no suffix.
-import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
+import { gpuMode, pickBrowser } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : null; };
@@ -92,7 +92,7 @@ function eventShots(events, transforms) {
 }
 
 const srv = await serve(DIR, [dirname(fileURLToPath(import.meta.url))]);
-const browser = await chromium.launch();
+const browser = await (await pickBrowser(gpuMode(opt('gpu'), film, DIR))).launch();
 try {
   for (const size of sizes) await shoot(size);
 } finally {

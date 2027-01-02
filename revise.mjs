@@ -6,11 +6,11 @@
 // node revise.mjs --dir <job> list                         the open notes
 // Films sample 10 frames a second at half size in the primary format ([--fps N]); image jobs paint every panel of the first format.
 // Works because every film is a pure function of time and every panel a pure function of its index: same code, same pixels.
-import { chromium } from 'playwright';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
+import { gpuMode, pickBrowser } from './lib/browser.mjs';
 import { readNotes, openNotes, markDone, changedWindows, outsideNotes, whereLabel } from './studio/edits.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,7 +38,8 @@ const HASH = () => {
 };
 
 async function hashes() {
-  const srv = await serve(DIR, [HERE]), browser = await chromium.launch();
+  const { launch, card } = await pickBrowser(IMAGE ? 'off' : gpuMode(opt('gpu'), conf, DIR));
+  const srv = await serve(DIR, [HERE]), browser = await launch();
   try {
     const first = conf.formats?.[0] ?? { w: conf.w ?? 1080, h: conf.h ?? 1920 };
     const half = (v) => Math.round(v / 4) * 2, w = half(first.w), h = half(first.h);
@@ -56,7 +57,7 @@ async function hashes() {
     }
     const fps = Number(opt('fps', 10)), n = Math.floor((conf.dur ?? 20) * fps), list = [];
     for (let i = 0; i < n; i++) list.push(await page.evaluate(`(window.seek(${i / fps}), (${HASH})())`));
-    return { w, h, fps, hashes: list };
+    return { w, h, fps, card, hashes: list };
   } finally { await browser.close(); srv.close(); }
 }
 
@@ -78,7 +79,9 @@ if (mode === 'list') {
   const before = JSON.parse(readFileSync(BASE, 'utf8'));
   // The same sampling as the baseline, or the comparison means nothing.
   if (!IMAGE && !args.includes('--fps')) args.push('--fps', String(before.fps));
-  const now = await hashes(), notes = readNotes(DIR);
+  const now = await hashes();
+  if (!IMAGE && (before.card ?? null) !== now.card) fail(`The baseline was painted ${before.card ? `on ${before.card}` : 'in software'} and this ${now.card ? `on ${now.card}` : 'in software'}, so every 3D frame differs. ${before.card ? 'Use the same graphics card.' : 'Run again with --gpu off.'}`);
+  const notes = readNotes(DIR);
   let report;
   if (IMAGE) {
     const changed = now.hashes.flatMap((h, i) => (h === before.hashes[i] ? [] : [i + 1]));

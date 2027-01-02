@@ -1,5 +1,5 @@
 // Shared by the 3D tools: command line, and a job opened headless. The files side is in state.mjs.
-import { chromium } from 'playwright'
+import { pickBrowser } from '../../lib/browser.mjs'
 import { serve } from '../../lib/serve.mjs'
 import { ROOT } from './state.mjs'
 
@@ -15,6 +15,7 @@ export function fail(message, code = 2) { console.error(message); process.exit(c
 export async function open(dir) {
   const server = await serve(dir, [ROOT])
   const browsers = []
+  const { launch } = await pickBrowser(args().opt('gpu', 'auto'))   // the graphics card when there is one
   let queue = Promise.resolve()
   // Building the reflections takes every core, so pages load one at a time.
   const inTurn = (load) => { const mine = queue.then(load); queue = mine.catch(() => {}); return mine }
@@ -23,7 +24,7 @@ export async function open(dir) {
     /** A page on the job. With `look` it is the exact-frame stage, without it the live one (`sharp`: with full reflections). */
     page: ({ w, h, look, reduced = false, sharp = false }) => inTurn(async () => {
       // A browser each: pages in one browser share a single graphics process, so they would only queue.
-      const browser = await chromium.launch()
+      const browser = await launch()
       browsers.push(browser)
       const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: reduced ? 'reduce' : 'no-preference' })
       const errors = []

@@ -4,11 +4,11 @@
 // node check.mjs --dir <film-dir> [--format <name>|all (default all)] [--fps 30]
 // Writes out/check.json (the studio's "Machine checks" gate; full renders need it to pass).
 // Exit 0 = passed, 1 = failures, 2 = can't run.
-import { chromium } from 'playwright';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
+import { gpuMode, pickBrowser } from './lib/browser.mjs';
 import { check } from './lib/checks.mjs';
 import { writeResult } from './lib/gate.mjs';
 
@@ -26,7 +26,7 @@ if (!sizes.length) fail(`unknown format "${pick}" (film.json has ${formats.map((
 mkdirSync(join(DIR, 'out'), { recursive: true });
 
 const srv = await serve(DIR, [dirname(fileURLToPath(import.meta.url))]);
-const browser = await chromium.launch();
+const browser = await (await pickBrowser(gpuMode(opt('gpu'), film, DIR))).launch();
 const report = { ok: true, formats: {} };
 try {
   for (const { name, w, h } of sizes) {
