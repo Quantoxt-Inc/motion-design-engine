@@ -3,10 +3,10 @@
 // start(prompt, { id, name }) → arguments; name is the session's name, e.g. advert-3d. resume(id) → arguments, for agents that can continue a session by its id.
 // ids: 'ours' = we choose the session's id at the start; 'found' = the agent makes it, and the studio finds it afterwards.
 // Options checked against each agent's own docs on 2026-12-29. Codex, Claude and OpenCode were installed here; the rest weren't.
-import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { runFile } from '../lib/system.mjs';
 import { ICONS } from './agent-icons.mjs';
 
 // Claude agents (films and images) run on Opus 5.6 at low effort, resumed ones too: both flags are passed on every start,
@@ -43,7 +43,7 @@ export const agent = (id) => BY_ID.get(id) ?? null;
 
 // ── Which ones are on this computer ──
 // `--version` has to answer: a name on the PATH can be a stub that only says how to install the real thing.
-const answers = (bin) => new Promise((ok) => { execFile(bin, ['--version'], { timeout: 10000 }, (err) => ok(!err)).stdin?.end(); });
+const answers = (bin) => new Promise((ok) => { runFile(bin, ['--version'], { timeout: 10000 }, (err) => ok(!err)).stdin?.end(); });
 export const KEEP = 60_000;
 export function createAgentList({ probe = answers, now = Date.now } = {}) {
   let at = -Infinity, found = null;

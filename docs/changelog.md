@@ -19,6 +19,9 @@ Bugs found in existing factory code are detailed in `docs/bug-docs.md`; this fil
 - `.github/workflows/checks.yml` runs the tests, a short render (serial and parallel must match) and `npm audit` on every pull request
   and every push to `master`.
 
+### Windows
+- The engine runs on Windows: agents that npm installed start, film folders are found, and the cover and `holds.mjs` work there (E-WIN-1).
+
 ### Bug fixes
 - Voice lines all come out at the same level, so quiet takes no longer sink under the music (E-OPEN-5).
 - 3D exports and looks sheets keep the exact background colour (E-OPEN-6).

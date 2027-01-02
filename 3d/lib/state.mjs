@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { slashed } from '../../lib/system.mjs'
 
 export const ENGINE = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const ROOT = resolve(ENGINE, '..')
@@ -42,7 +43,7 @@ export function loadJob(given) {
 // Everything that can change a pixel: the object, its settings, its words and colours, its assets.
 function files(dir, at = '') {
   return readdirSync(join(dir, at), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
-    .flatMap((e) => (e.isDirectory() ? files(dir, join(at, e.name)) : [join(at, e.name)]))
+    .flatMap((e) => (e.isDirectory() ? files(dir, join(at, e.name)) : [slashed(join(at, e.name))]))
 }
 export function fingerprint(dir) {
   const h = createHash('sha256')

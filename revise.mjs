@@ -8,6 +8,7 @@
 // Works because every film is a pure function of time and every panel a pure function of its index: same code, same pixels.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname, relative } from 'node:path';
+import { slashed } from './lib/system.mjs';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
 import { gpuMode, pickBrowser } from './lib/browser.mjs';
@@ -25,7 +26,7 @@ const IMAGE = existsSync(join(DIR, 'job.json'));
 if (!IMAGE && !existsSync(join(DIR, 'film.json'))) fail(`${DIR} has no film.json or job.json`);
 const OBJECT = IMAGE && existsSync(join(DIR, 'object.js'));   // a 3D job: only `list` and `done` apply
 if (OBJECT && ['baseline', 'changed'].includes(mode)) fail('3D jobs have no pixel baseline. Look at out/loop.png instead.');
-const info = { kind: OBJECT ? 'object' : IMAGE ? 'image' : 'film', rel: relative(HERE, DIR) };
+const info = { kind: OBJECT ? 'object' : IMAGE ? 'image' : 'film', rel: slashed(relative(HERE, DIR)) };
 const conf = JSON.parse(readFileSync(join(DIR, IMAGE ? 'job.json' : 'film.json'), 'utf8'));
 const BASE = join(DIR, 'out', 'revise-baseline.json');
 

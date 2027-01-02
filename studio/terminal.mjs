@@ -10,16 +10,15 @@
 import { appendFileSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { AGENTS, agent, codexFiles } from './agents.mjs';
+import { runFile, startable } from '../lib/system.mjs';
 
 // How the studio asks OpenCode about its sessions (injected in tests).
-const run = promisify(execFile);
+const ask = (file, args, options) => new Promise((ok, no) => { runFile(file, args, options, (err, stdout, stderr) => (err ? no(err) : ok({ stdout, stderr }))); });
 export const opencodeCli = {
-  list: async (cwd) => JSON.parse((await run('opencode', ['session', 'list', '--format', 'json', '-n', '20'], { cwd, timeout: 20000 })).stdout || '[]'),
+  list: async (cwd) => JSON.parse((await ask('opencode', ['session', 'list', '--format', 'json', '-n', '20'], { cwd, timeout: 20000 })).stdout || '[]'),
   firstMessage: async (cwd, id) => {
-    const j = JSON.parse((await run('opencode', ['session', 'export', id], { cwd, timeout: 20000, maxBuffer: 64e6 })).stdout);
+    const j = JSON.parse((await ask('opencode', ['session', 'export', id], { cwd, timeout: 20000, maxBuffer: 64e6 })).stdout);
     return j.messages?.find((m) => m.type === 'user')?.text ?? '';
   },
 };
@@ -171,7 +170,8 @@ export function createTerminals({ root, spawn, base = 'brands', guard = () => nu
     for (const k of PARENT_SESSION_ENV) delete env[k];
     let pty;
     try {
-      pty = spawn(cmd.file, cmd.args, { name: 'xterm-256color', cols: clamp(cols, 20, 400), rows: clamp(rows, 5, 200), cwd: root, env });
+      const run = startable(cmd.file, cmd.args);
+      pty = spawn(run.file, run.args, { name: 'xterm-256color', cols: clamp(cols, 20, 400), rows: clamp(rows, 5, 200), cwd: root, env });
     } catch (err) {
       return { status: 500, error: `Couldn’t start ${cmd.file}: ${err.message}` };
     }

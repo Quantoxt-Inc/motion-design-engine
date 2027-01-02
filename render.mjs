@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
+import { inside } from './lib/system.mjs';
 import { fileURLToPath } from 'node:url';
 import { serve } from './lib/serve.mjs';
 import { gpuMode, onCardLost, pickBrowser } from './lib/browser.mjs';
@@ -14,7 +15,7 @@ const FPS = arg('fps', film.fps ?? 60), DUR = arg('dur', film.dur ?? 15), SUB = 
 const W = arg('w', film.w ?? 1080), H = arg('h', film.h ?? 1920), OUT = (() => {
   // A relative --out is inside --dir (like the default), unless it already names a path under it from the cwd (as render-parallel.mjs).
   const o = sarg('out', '');
-  return !o ? join(DIR, 'out/silent.mp4') : resolve(o).startsWith(DIR + '/') ? resolve(o) : resolve(DIR, o);
+  return !o ? join(DIR, 'out/silent.mp4') : inside(resolve(o), DIR) ? resolve(o) : resolve(DIR, o);
 })();
 mkdirSync(join(DIR, 'out'), { recursive: true });
 

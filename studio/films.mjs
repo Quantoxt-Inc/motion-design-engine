@@ -3,6 +3,7 @@
 import { cp, readFile, writeFile, readdir, stat, rm, mkdir } from 'node:fs/promises';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { slashed } from '../lib/system.mjs';
 import { createHash } from 'node:crypto';
 import { parse, readBack, filmSettings } from './brief.mjs';
 import { finals, finalPattern } from './library.mjs';
@@ -435,7 +436,7 @@ export function recheckFilm(root) {
       return { line: [
         ...(rest.length ? [`node render-parallel.mjs ${at} --all-formats --formats ${rest.join(',')}`] : []),
         `node finalize.mjs ${at} --all-formats`, `node shots.mjs contact ${at}`,
-        `node shots.mjs at 1 ${at}`, `cp brands/${slug}/out/at_1.00.png brands/${slug}/out/poster.png`,   // the Library's own default cover: the frame at 1s
+        `node shots.mjs at 1 ${at}`, `node lib/cover.mjs ${at}`,
       ].join(' && ') };
     }
     return { line: [`node check.mjs ${at}`, `node render-parallel.mjs ${at} --scan`, `node holds.mjs ${at}`,
@@ -457,7 +458,7 @@ export async function makeRevision(root, slug) {
   const src = join(root, 'brands', slug), dest = join(root, 'brands', next);
   if (existsSync(dest)) return { status: 409, error: `brands/${next}/ already exists.`, latest: next };
   const skip = (rel) => rel === 'out' || rel.startsWith('out/') || /^docs\/(revisions|previous-version|approvals)/.test(rel);
-  await cp(src, dest, { recursive: true, errorOnExist: true, force: false, filter: (from) => !skip(relative(src, from)) });
+  await cp(src, dest, { recursive: true, errorOnExist: true, force: false, filter: (from) => !skip(slashed(relative(src, from))) });
   await mkdir(join(dest, 'out'), { recursive: true });
   for (const f of KEEP_AUDIO) if (existsSync(join(src, 'out', f))) await cp(join(src, 'out', f), join(dest, 'out', f), { recursive: true });
   const ok = (await readApprovals(src)).shotlist;   // the same shotlist, so the same OK; the render's OK starts over
