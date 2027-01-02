@@ -16,7 +16,7 @@ node render-parallel.mjs --fps 60 --dur 20 --sub 4 --w 1080 --h 1920 --workers 3
 ## Update 2027-01-02: flat films without a browser
 
 `render-parallel.mjs` draws flat films with Skia in Node (`@napi-rs/canvas`, `lib/skia.mjs`). Skia is the library Chromium draws with, so
-the pictures are the same. Chromium still draws 3D, and `render.mjs`, `shots.mjs`, `check.mjs`, `revise.mjs` and the studio still use it.
+the pictures are the same. Chromium still draws 3D, and `render.mjs`, `shots.mjs`, `check.mjs` and `revise.mjs` still use it. The studio only plays finished videos.
 
 - Before each render both draw the same moments of the film, two a second. Every pixel must match within 16 levels of 255 (the two round some
   edge pixels differently). If not, or if the film uses something Skia can't do, Chromium renders it and the log says why.
